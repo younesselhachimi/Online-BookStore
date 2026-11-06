@@ -1,6 +1,6 @@
 # Online Bookstore
 
-You will build an online bookstore as a set of microservices with a JavaFX shopping client. Customers browse and search the catalogue, add books to a cart and place orders; the order is confirmed only if the inventory service can reserve the stock and the (simulated) payment succeeds. Staff use an admin screen in the same client to add books and follow orders. This project introduces the basic shape of a microservices system: separate services and databases, an API gateway, and synchronous calls between services.
+We will build an online bookstore as a set of microservices with a JavaFX shopping client. Customers browse and search the catalogue, add books to a cart and place orders; the order is confirmed only if the inventory service can reserve the stock and the (simulated) payment succeeds. Staff use an admin screen in the same client to add books and follow orders. This project introduces the basic shape of a microservices system: separate services and databases, an API gateway, and synchronous calls between services.
 
 ## Services
 
