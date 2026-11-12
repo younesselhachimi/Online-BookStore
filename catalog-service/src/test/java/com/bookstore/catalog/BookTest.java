@@ -1,0 +1,100 @@
+package com.bookstore.catalog;
+
+import org.junit.jupiter.api.Test;
+
+import com.bookstore.catalog.model.Author;
+import com.bookstore.catalog.model.Book;
+import com.bookstore.catalog.model.Category;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class BookTest {
+
+    private final Author author = new Author(1, "Robert C. Martin");
+    private final Category category = new Category(1, "Computer Science");
+
+    @Test
+    void buildsBookWithTheSuppliedValues() {
+        Book book = validBuilder()
+                .coverReference("covers/clean-code.jpg")
+                .build();
+
+        assertEquals(42L, book.getId());
+        assertEquals("Clean Code", book.getTitle());
+        assertSame(author, book.getAuthor());
+        assertSame(category, book.getCategory());
+        assertEquals(8990L, book.getPriceInCentimes());
+        assertEquals("covers/clean-code.jpg", book.getCoverReference());
+    }
+
+    @Test
+    void allowsAnOmittedCover() {
+        assertNull(validBuilder().build().getCoverReference());
+    }
+
+    @Test
+    void acceptsAnExplicitPriceOfZero() {
+        Book book = validBuilder().priceInCentimes(0).build();
+
+        assertEquals(0L, book.getPriceInCentimes());
+    }
+
+    @Test
+    void rejectsAnOmittedPrice() {
+        Book.Builder builder = new Book.Builder()
+                .id(42)
+                .title("Clean Code")
+                .author(author)
+                .category(category);
+
+        assertThrows(IllegalStateException.class, builder::build);
+    }
+
+    @Test
+    void rejectsANegativePrice() {
+        Book.Builder builder = validBuilder().priceInCentimes(-1);
+
+        assertThrows(IllegalStateException.class, builder::build);
+    }
+
+    @Test
+    void rejectsAnOmittedId() {
+        Book.Builder builder = new Book.Builder()
+                .title("Clean Code")
+                .author(author)
+                .category(category)
+                .priceInCentimes(8990);
+
+        assertThrows(IllegalStateException.class, builder::build);
+    }
+
+    @Test
+    void rejectsABlankTitle() {
+        Book.Builder builder = validBuilder().title("   ");
+
+        assertThrows(IllegalStateException.class, builder::build);
+    }
+
+    @Test
+    void rejectsAMissingAuthor() {
+        Book.Builder builder = validBuilder().author(null);
+
+        assertThrows(IllegalStateException.class, builder::build);
+    }
+
+    @Test
+    void rejectsAMissingCategory() {
+        Book.Builder builder = validBuilder().category(null);
+
+        assertThrows(IllegalStateException.class, builder::build);
+    }
+
+    private Book.Builder validBuilder() {
+        return new Book.Builder()
+                .id(42)
+                .title("Clean Code")
+                .author(author)
+                .category(category)
+                .priceInCentimes(8990);
+    }
+}
