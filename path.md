@@ -18,7 +18,7 @@ This checklist breaks the project into individual implementation tasks. Each tas
 
 ### 01. Check the existing Maven modules
 
-- [ ] Completed
+- [x] Completed
 
 **Create or edit:** Root pom.xml; each module/pom.xml
 
@@ -90,7 +90,7 @@ This checklist breaks the project into individual implementation tasks. Each tas
 
 ### 07. Plan packages and test execution
 
-- [ ] Completed
+- [x] Completed
 
 **Create or edit:** Existing module source folders and pom.xml files
 
@@ -104,7 +104,7 @@ This checklist breaks the project into individual implementation tasks. Each tas
 
 ### 08. Implement Category
 
-- [ ] Completed
+- [x] Completed
 
 **Create or edit:** catalog-service/src/main/java/com/bookstore/catalog/model/Category.java
 
@@ -116,7 +116,7 @@ This checklist breaks the project into individual implementation tasks. Each tas
 
 ### 09. Implement Author
 
-- [ ] Completed
+- [x] Completed
 
 **Create or edit:** catalog-service/.../model/Author.java
 
@@ -128,7 +128,7 @@ This checklist breaks the project into individual implementation tasks. Each tas
 
 ### 10. Implement Book
 
-- [ ] Completed
+- [x] Completed
 
 **Create or edit:** catalog-service/.../model/Book.java
 
@@ -140,7 +140,7 @@ This checklist breaks the project into individual implementation tasks. Each tas
 
 ### 11. Test catalogue model rules
 
-- [ ] Completed
+- [x] Completed
 
 **Create or edit:** catalog-service/src/test/java/com/bookstore/catalog/model/CategoryTest.java; AuthorTest.java; BookTest.java
 
@@ -152,7 +152,7 @@ This checklist breaks the project into individual implementation tasks. Each tas
 
 ### 12. Define BookRepository
 
-- [ ] Completed
+- [x] Completed
 
 **Create or edit:** catalog-service/.../repository/BookRepository.java
 
@@ -164,7 +164,7 @@ This checklist breaks the project into individual implementation tasks. Each tas
 
 ### 13. Define AuthorRepository
 
-- [ ] Completed
+- [x] Completed
 
 **Create or edit:** catalog-service/.../repository/AuthorRepository.java
 
@@ -176,7 +176,7 @@ This checklist breaks the project into individual implementation tasks. Each tas
 
 ### 14. Define CategoryRepository
 
-- [ ] Completed
+- [x] Completed
 
 **Create or edit:** catalog-service/.../repository/CategoryRepository.java
 
@@ -188,7 +188,7 @@ This checklist breaks the project into individual implementation tasks. Each tas
 
 ### 15. Implement catalogue use cases
 
-- [ ] Completed
+- [x] Completed
 
 **Create or edit:** catalog-service/.../service/CatalogService.java; exception/BookNotFoundException.java
 
@@ -200,7 +200,7 @@ This checklist breaks the project into individual implementation tasks. Each tas
 
 ### 16. Test catalogue use cases
 
-- [ ] Completed
+- [x] Completed
 
 **Create or edit:** catalog-service/src/test/java/com/bookstore/catalog/service/CatalogServiceTest.java
 

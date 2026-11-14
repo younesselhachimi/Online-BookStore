@@ -4,9 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import java.util.NoSuchElementException;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,5 +78,71 @@ class CatalogServiceTest {
                            8990L, "Cover"));
 
         verify(bookRepository, never()).add(any());
+    }
+
+    @Test 
+    void addBookRejectsAnUnknownCategoryAndSavesNothing() {
+        Author author = new Author(2, "Shakespeare");
+        when(authorRepository.findById(2L)).thenReturn(author);
+
+        assertThrows(IllegalArgumentException.class, () -> catalogService.addBook(42L, "Clean Code", author.getId(), 99L,
+                           8990L, "Cover"));
+
+        verify(bookRepository, never()).add(any());
+    }
+
+    @Test 
+    void addValidBookAndSaveItAndReturnIt() {
+        Author author = new Author(2, "Shakespeare");
+        Category category = new Category(2, "Literature");
+
+        when(authorRepository.findById(2L)).thenReturn(author);
+        when(categoryRepository.findById(2L)).thenReturn(category);
+
+        Book book = catalogService.addBook(43, "Othello", author.getId(), category.getId(), 9990, "newCover");
+
+        assertEquals(2L, book.getAuthor().getId());
+        assertSame(category, book.getCategory());
+
+        verify(bookRepository).add(book);
+    }
+
+    @Test 
+    void editBookThrowsWhenTheBookIsUknown() {
+        Author author = new Author(2, "Shakespeare");
+        Category category = new Category(2, "Literature");
+
+        when(authorRepository.findById(2L)).thenReturn(author);
+        when(categoryRepository.findById(2L)).thenReturn(category);
+        
+        doThrow(NoSuchElementException.class).when(bookRepository).update(any());
+        assertThrows(BookNotFoundException.class, () -> catalogService.editBook(44L, "Atomic Habits", author.getId(), category.getId(), 11999L, "its cover"));
+    }
+
+    @Test 
+    void SearchingReturnWhateverTheRepositoryFinds() {
+        Author author = new Author(4, "Gustavo fring");
+        Category category = new Category(4, "Chemistry");
+
+        Book myBook = new Book.Builder()
+                    .id(42)
+                    .title("cook meth well")
+                    .author(author)
+                    .category(category)
+                    .priceInCentimes(8990)
+                    .build();
+
+        List<Book> myBooks = List.of(myBook);
+        
+        when(bookRepository.search("cook meth well", null, null)).thenReturn(myBooks);
+        List<Book> books = catalogService.searchBooks("cook meth well", null, null);
+
+        assertSame(myBooks, books);
+    }
+
+    @Test 
+    void ListBooksAsksTheRepositoryForEvrything() {
+        List<Book> books = catalogService.listBooks();
+        verify(bookRepository).search(null, null, null);
     }
 }
