@@ -33,4 +33,14 @@ class CategoryTest {
         assertThrows(IllegalArgumentException.class, () -> category.rename("   "));
         assertEquals("Computing", category.getName());
     }
+
+    @Test
+    void keepsTheLastNameAfterSeveralRenames() {
+        Category category = new Category(2, "Architecture");
+
+        category.rename("Biology");
+        category.rename("Astronomy");
+
+        assertEquals("Astronomy", category.getName());
+    }
 }
