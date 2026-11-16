@@ -6,7 +6,7 @@ import com.bookstore.catalog.model.Author;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-
+ 
 class AuthorTest {
 
     @Test

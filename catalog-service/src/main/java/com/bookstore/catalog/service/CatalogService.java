@@ -37,16 +37,18 @@ public class CatalogService {
 
     public List<Book> listBooks() {
         return bookRepository.search(null, null, null);
+        // null means don’t filter by this field 
+        // so this means ''return all books''
     }
 
     public List<Book> searchBooks(String title, Long authorId, Long categoryId) {
         return bookRepository.search(title, authorId, categoryId);
     }
-
+/* 
     public List<Category> listCategories() {
         return categoryRepository.findAll();
     }
-
+*/
     public Book addBook(long id, String title, long authorId, long categoryId,
                         long priceInCentimes, String coverReference) {
         Book book = buildBook(id, title, authorId, categoryId,

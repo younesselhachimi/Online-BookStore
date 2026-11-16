@@ -140,9 +140,22 @@ class CatalogServiceTest {
         assertSame(myBooks, books);
     }
 
-    @Test 
-    void ListBooksAsksTheRepositoryForEvrything() {
-        List<Book> books = catalogService.listBooks();
+    @Test
+    void listBooksReturnsAllBooksFromRepository() {
+        Book book = new Book.Builder()
+                .id(42L)
+                .title("Clean Code")
+                .author(new Author(1L, "Robert C. Martin"))
+                .category(new Category(1L, "Programming"))
+                .priceInCentimes(8990L)
+                .build();
+
+        List<Book> expectedBooks = List.of(book);
+        when(bookRepository.search(null, null, null)).thenReturn(expectedBooks);
+
+        List<Book> actualBooks = catalogService.listBooks();
+
+        assertEquals(expectedBooks, actualBooks);
         verify(bookRepository).search(null, null, null);
     }
 }
