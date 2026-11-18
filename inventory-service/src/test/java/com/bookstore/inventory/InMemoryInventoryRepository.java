@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.bookstore.inventory.exception.DuplicateReservationException;
 import com.bookstore.inventory.exception.OutOfStockException;
 import com.bookstore.inventory.exception.ReservationNotFoundException;
 import com.bookstore.inventory.exception.StockNotFoundException;
@@ -50,7 +51,7 @@ public class InMemoryInventoryRepository implements  ReservationRepository, Stoc
     @Override
     public Reservation reserve(long orderId, List<StockRequest> requests) {
         if (reservations.containsKey(orderId))
-            throw new IllegalArgumentException("Same order cannot be reserved twice.");
+            throw new DuplicateReservationException("Same order cannot be reserved twice.");
 
         for (StockRequest line : requests) {
             StockItem item = stock.get(line.getBookId());

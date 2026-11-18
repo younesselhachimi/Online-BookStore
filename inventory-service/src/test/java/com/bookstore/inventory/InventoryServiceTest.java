@@ -7,6 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.bookstore.inventory.exception.DuplicateReservationException;
 import com.bookstore.inventory.exception.InvalidTransitionException;
 import com.bookstore.inventory.exception.OutOfStockException;
 import com.bookstore.inventory.model.StockItem;
@@ -91,5 +92,19 @@ class InventoryServiceTest {
 
         assertThrows(IllegalArgumentException.class, () -> service.reserve(1, lines));
         assertEquals(5, service.getStock(42).available());
+    }
+
+    @Test 
+    void sameOrderTwiceConflicts() {
+        service.reserve(5, List.of(
+                new StockRequest(42, 1),
+                new StockRequest(43, 1)));
+                
+        assertThrows(
+            DuplicateReservationException.class, 
+            () -> service.reserve(5, List.of(
+                new StockRequest(42, 1),
+                new StockRequest(43, 1)))
+        );
     }
 }
