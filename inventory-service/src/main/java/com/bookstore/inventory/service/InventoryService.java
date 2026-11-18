@@ -1,9 +1,11 @@
 package com.bookstore.inventory.service;
 
+import java.util.DuplicateFormatFlagsException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.bookstore.inventory.exception.DuplicateReservationException;
 import com.bookstore.inventory.exception.StockNotFoundException;
 import com.bookstore.inventory.model.Reservation;
 import com.bookstore.inventory.model.StockItem;
@@ -44,7 +46,7 @@ public class InventoryService {
         Set<Long> seen = new HashSet<>();
         for (StockRequest line : lines) {
             if (!seen.add(line.getBookId()))
-                throw new IllegalArgumentException("Duplicate ids detected.");
+                throw new DuplicateReservationException("Duplicate ids detected.");
         }     
 
         return reservations.reserve(orderId, lines);
