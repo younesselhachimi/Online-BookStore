@@ -6,17 +6,25 @@ import java.util.List;
 
 public interface CategoryRepository {
 
-    /** Returns the category with this ID, or null if the ID is unknown. */
+    /** Returns the category, or null if the ID is unknown. */
     Category findById(long id);
 
-    /** Returns all categories, or an empty list if there are none. */
+    /**
+     * Finds a category by name, ignoring case and surrounding spaces.
+     * Returns null if no matching category exists.
+     */
+    Category findByName(String name);
+
     List<Category> findAll();
 
-    
-    void add(Category category);
     /**
-     * Stores a new category.
+     * Creates a category with a generated ID.
+     * Stores the name without surrounding spaces.
      *
-     * @throws IllegalStateException if the category ID already exists
+     * @return the saved category, including its generated ID
+     * @throws IllegalArgumentException if the name is null, blank,
+     *         or already exists ignoring case
+     * @throws IllegalStateException if a database operation fails
      */
+    Category add(String name);
 }
