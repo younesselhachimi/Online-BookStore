@@ -85,20 +85,36 @@ public final class Book {
             if (id == null) {
                 throw new IllegalStateException("Book ID is required");
             }
-            if (title == null || title.isBlank()) {
-                throw new IllegalStateException("Book title must not be blank");
-            }
-            if (author == null) {
-                throw new IllegalStateException("Book author is required");
-            }
-            if (category == null) {
-                throw new IllegalStateException("Book category is required");
-            }
-            if (priceInCentimes == null || priceInCentimes < 0) {
-                throw new IllegalStateException("Book price must be zero or greater");
-            }
+
+            validate();
 
             return new Book(this);
         }
+
+        /**
+         * Validates creation data before an ID has been allocated.
+         */
+        public void validate() {
+            if (title == null || title.isBlank()) {
+                throw new IllegalStateException(
+                        "Book title must not be blank");
+            }
+
+            if (author == null) {
+                throw new IllegalStateException(
+                        "Book author is required");
+            }
+
+            if (category == null) {
+                throw new IllegalStateException(
+                        "Book category is required");
+            }
+
+            if (priceInCentimes == null || priceInCentimes < 0) {
+                throw new IllegalStateException(
+                        "Book price must be zero or greater");
+            }
+        }
+
     }
 }
