@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.NoSuchElementException;
@@ -27,7 +27,7 @@ import com.bookstore.catalog.repository.BookRepository;
 import com.bookstore.catalog.repository.CategoryRepository;
 
 @ExtendWith(MockitoExtension.class)
-class CatalogServiceTest {
+class BookServiceTest {
     
     @Mock 
     BookRepository bookRepository;
@@ -36,11 +36,11 @@ class CatalogServiceTest {
     @Mock 
     CategoryRepository categoryRepository;
 
-    private CatalogService catalogService;
+    private BookService catalogService;
 
     @BeforeEach
     void setUp() {
-        catalogService = new CatalogService(
+        catalogService = new BookService(
                                 bookRepository, 
                                 authorRepository, 
                                 categoryRepository
@@ -49,7 +49,7 @@ class CatalogServiceTest {
 
     @Test
     void findBookByIdReturnsTheStoredBook() {
-        Author author = new Author(1, "Robert Basmadigian");
+        Author author = new Author.Builder().id(1).name("Robert Basmadigian").birthDate(java.time.LocalDate.of(1980, 1, 1)).nationality("Test nationality").build();
         Category category = new Category(1, "Science");
 
         Book book = new Book.Builder()
@@ -74,42 +74,70 @@ class CatalogServiceTest {
 
     @Test 
     void addBookRejectsAnUnknownAuthorAndSavesNothing() {
-        assertThrows(IllegalArgumentException.class, () -> catalogService.addBook(42L, "Clean Code", 1L, 99L,
+        assertThrows(IllegalArgumentException.class, () -> catalogService.addBook("Clean Code", 1L, 99L,
                            8990L, "Cover"));
 
-        verify(bookRepository, never()).add(any());
+        verifyNoInteractions(bookRepository);
     }
 
     @Test 
     void addBookRejectsAnUnknownCategoryAndSavesNothing() {
-        Author author = new Author(2, "Shakespeare");
+        Author author = new Author.Builder().id(2).name("Shakespeare").birthDate(java.time.LocalDate.of(1980, 1, 1)).nationality("Test nationality").build();
         when(authorRepository.findById(2L)).thenReturn(author);
 
-        assertThrows(IllegalArgumentException.class, () -> catalogService.addBook(42L, "Clean Code", author.getId(), 99L,
+        assertThrows(IllegalArgumentException.class, () -> catalogService.addBook("Clean Code", author.getId(), 99L,
                            8990L, "Cover"));
 
-        verify(bookRepository, never()).add(any());
+        verifyNoInteractions(bookRepository);
     }
 
     @Test 
     void addValidBookAndSaveItAndReturnIt() {
-        Author author = new Author(2, "Shakespeare");
+        Author author = new Author.Builder().id(2).name("Shakespeare").birthDate(java.time.LocalDate.of(1980, 1, 1)).nationality("Test nationality").build();
         Category category = new Category(2, "Literature");
 
         when(authorRepository.findById(2L)).thenReturn(author);
         when(categoryRepository.findById(2L)).thenReturn(category);
 
-        Book book = catalogService.addBook(43, "Othello", author.getId(), category.getId(), 9990, "newCover");
+        Book savedBook = new Book.Builder()
+                .id(43L)
+                .title("Othello")
+                .author(author)
+                .category(category)
+                .priceInCentimes(9990L)
+                .coverReference("newCover")
+                .build();
+        when(bookRepository.add("Othello", author, category, 9990L, "newCover"))
+                .thenReturn(savedBook);
 
+        Book book = catalogService.addBook("Othello", author.getId(), category.getId(), 9990, "newCover");
+
+        assertSame(savedBook, book);
+        assertEquals(43L, book.getId());
         assertEquals(2L, book.getAuthor().getId());
         assertSame(category, book.getCategory());
 
-        verify(bookRepository).add(book);
+        verify(bookRepository).add("Othello", author, category, 9990L, "newCover");
+    }
+
+    @Test
+    void addBookRejectsInvalidDetailsBeforeSaving() {
+        Author author = new Author.Builder().id(2L).name("Shakespeare").birthDate(java.time.LocalDate.of(1980, 1, 1)).nationality("Test nationality").build();
+        Category category = new Category(2L, "Literature");
+        when(authorRepository.findById(2L)).thenReturn(author);
+        when(categoryRepository.findById(2L)).thenReturn(category);
+
+        assertThrows(IllegalStateException.class,
+                () -> catalogService.addBook(" ", 2L, 2L, 9990L, "cover"));
+        assertThrows(IllegalStateException.class,
+                () -> catalogService.addBook("Othello", 2L, 2L, -1L, "cover"));
+
+        verifyNoInteractions(bookRepository);
     }
 
     @Test 
     void editBookThrowsWhenTheBookIsUknown() {
-        Author author = new Author(2, "Shakespeare");
+        Author author = new Author.Builder().id(2).name("Shakespeare").birthDate(java.time.LocalDate.of(1980, 1, 1)).nationality("Test nationality").build();
         Category category = new Category(2, "Literature");
 
         when(authorRepository.findById(2L)).thenReturn(author);
@@ -121,7 +149,7 @@ class CatalogServiceTest {
 
     @Test 
     void SearchingReturnWhateverTheRepositoryFinds() {
-        Author author = new Author(4, "Gustavo fring");
+        Author author = new Author.Builder().id(4).name("Gustavo fring").birthDate(java.time.LocalDate.of(1980, 1, 1)).nationality("Test nationality").build();
         Category category = new Category(4, "Chemistry");
 
         Book myBook = new Book.Builder()
@@ -145,7 +173,7 @@ class CatalogServiceTest {
         Book book = new Book.Builder()
                 .id(42L)
                 .title("Clean Code")
-                .author(new Author(1L, "Robert C. Martin"))
+                .author(new Author.Builder().id(1L).name("Robert C. Martin").birthDate(java.time.LocalDate.of(1980, 1, 1)).nationality("Test nationality").build())
                 .category(new Category(1L, "Programming"))
                 .priceInCentimes(8990L)
                 .build();

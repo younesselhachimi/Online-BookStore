@@ -1,5 +1,7 @@
 package com.bookstore.catalog.service;
 
+
+
 import com.bookstore.catalog.exception.BookNotFoundException;
 import com.bookstore.catalog.model.Author;
 import com.bookstore.catalog.model.Book;
@@ -11,13 +13,17 @@ import com.bookstore.catalog.repository.CategoryRepository;
 import java.util.List;
 import java.util.NoSuchElementException;
 
-public class CatalogService {
+/*
+this file manages the actions related to books and checks the rules before asking a repository to save or retrieve data.
+*/
+
+public class BookService {
 
     private final BookRepository bookRepository;
     private final AuthorRepository authorRepository;
     private final CategoryRepository categoryRepository;
 
-    public CatalogService(BookRepository bookRepository,
+    public BookService(BookRepository bookRepository,
                           AuthorRepository authorRepository,
                           CategoryRepository categoryRepository) {
         this.bookRepository = bookRepository;
@@ -49,13 +55,28 @@ public class CatalogService {
         return categoryRepository.findAll();
     }
 */
-    public Book addBook(long id, String title, long authorId, long categoryId,
+    public Book addBook(String title, long authorId, long categoryId,
                         long priceInCentimes, String coverReference) {
-        Book book = buildBook(id, title, authorId, categoryId,
-                priceInCentimes, coverReference);
+        Author author = authorRepository.findById(authorId);
+        if (author == null) {
+            throw new IllegalArgumentException("Unknown author ID: " + authorId);
+        }
 
-        bookRepository.add(book);
-        return book;
+        Category category = categoryRepository.findById(categoryId);
+        if (category == null) {
+            throw new IllegalArgumentException("Unknown category ID: " + categoryId);
+        }
+
+        new Book.Builder()
+                .title(title)
+                .author(author)
+                .category(category)
+                .priceInCentimes(priceInCentimes)
+                .coverReference(coverReference)
+                .validate();
+
+        return bookRepository.add(title, author, category,
+                priceInCentimes, coverReference);
     }
 
     public Book editBook(long id, String title, long authorId, long categoryId,

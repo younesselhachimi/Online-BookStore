@@ -3,6 +3,7 @@ package com.bookstore.catalog;
 import org.junit.jupiter.api.Test;
 import com.bookstore.catalog.model.Author;
 
+import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -10,17 +11,51 @@ import static org.junit.jupiter.api.Assertions.*;
 class AuthorTest {
 
     @Test
-    void keepsTheSuppliedIdAndName() {
-        Author author = new Author(1, "Robert C. Martin");
+    void keepsTheSuppliedAuthorDetails() {
+        LocalDate birthDate = LocalDate.of(1952, 12, 5);
+        Author author = new Author.Builder()
+                .id(1)
+                .name("Robert C. Martin")
+                .birthDate(birthDate)
+                .nationality("American")
+                .birthPlace("Chicago")
+                .build();
 
         assertEquals(1L, author.getId());
         assertEquals("Robert C. Martin", author.getName());
+        assertEquals(birthDate, author.getBirthDate());
+        assertEquals("American", author.getNationality());
+        assertEquals("Chicago", author.getBirthPlace());
     }
 
     @Test
     void rejectsInvalidNamesAtConstruction() {
-        assertThrows(IllegalArgumentException.class, () -> new Author(1, null));
-        assertThrows(IllegalArgumentException.class, () -> new Author(1, ""));
-        assertThrows(IllegalArgumentException.class, () -> new Author(1, "   "));
+        for (String name : new String[] {null, "", "   "}) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> new Author.Builder().id(1).name(name).build());
+        }
+    }
+
+    @Test
+    void rejectsAnOmittedId() {
+        assertThrows(IllegalStateException.class,
+                () -> new Author.Builder().name("Ahmed Hassan").build());
+    }
+
+    @Test
+    void validatesCreationDataBeforeAnIdIsAssigned() {
+        Author.Builder builder = new Author.Builder().name("Ahmed Hassan");
+
+        assertDoesNotThrow(builder::validate);
+        assertThrows(IllegalStateException.class, builder::build);
+    }
+
+    @Test
+    void allowsUnknownOptionalDetails() {
+        Author author = new Author.Builder().id(1).name("Ahmed Hassan").build();
+
+        assertNull(author.getBirthDate());
+        assertNull(author.getNationality());
+        assertNull(author.getBirthPlace());
     }
 }

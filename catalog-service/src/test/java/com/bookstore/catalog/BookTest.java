@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BookTest {
 
-    private final Author author = new Author(1, "Robert C. Martin");
+    private final Author author = new Author.Builder().id(1).name("Robert C. Martin").birthDate(java.time.LocalDate.of(1980, 1, 1)).nationality("Test nationality").build();
     private final Category category = new Category(1, "Computer Science");
 
     @Test
