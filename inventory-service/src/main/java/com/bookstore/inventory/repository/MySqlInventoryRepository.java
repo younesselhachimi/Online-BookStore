@@ -4,10 +4,14 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
 
 import javax.sql.DataSource;
 
+import com.bookstore.inventory.exception.DuplicateReservationException;
+import com.bookstore.inventory.exception.OutOfStockException;
+import com.bookstore.inventory.exception.StockNotFoundException;
 import com.bookstore.inventory.model.Reservation;
 import com.bookstore.inventory.model.StockItem;
 import com.bookstore.inventory.model.StockRequest;
@@ -17,6 +21,13 @@ public class MySqlInventoryRepository implements StockRepository, ReservationRep
             "SELECT book_id, on_hand, held FROM stock WHERE book_id = ?";
     private static final String UPDATE_STOCK = 
             "INSERT INTO stock (book_id, on_hand, held) VALUES (?, ?, 0) ON DUPLICATE KEY UPDATE on_hand = ?";
+    private static final String INSERT_RESERVATION = 
+            "INSERT INTO reservations (order_id, status) VALUES (?, 'HELD')";
+    private static final String HOLD_STOCK = 
+            "UPDATE stock SET held = held + ? WHERE book_id = ? AND on_hand - held >= ?";
+    private static final String INSERT_ITEM = 
+            "INSERT INTO reservation_items (reservation_id, book_id, quantity) VALUES (?, ?, ?)";
+
     private final DataSource dataSource;
 
     public MySqlInventoryRepository(DataSource dataSource) {
@@ -66,8 +77,75 @@ public class MySqlInventoryRepository implements StockRepository, ReservationRep
 
     @Override
     public Reservation reserve(long orderId, List<StockRequest> requests) {
-        // TODO Auto-generated method stub
-        return null;
+        try (Connection conn = dataSource.getConnection()) {
+            conn.setAutoCommit(false);
+
+            try {
+                long reservationId = insertReservation(conn, orderId);
+                for (StockRequest line : requests) {
+                    holdLine(conn, line);
+                    insertItem(conn, reservationId, line);
+                }
+                conn.commit();
+                return new Reservation(orderId, requests);
+            } catch (SQLException | RuntimeException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            if (e.getErrorCode() == 1062) {
+                throw new DuplicateReservationException("Order " + orderId + " is already reserved");
+            }
+            throw new IllegalStateException("Could not reserve the order " + orderId, e);
+        }
+    }
+
+    private long insertReservation(Connection conn, long orderId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+            INSERT_RESERVATION, Statement.RETURN_GENERATED_KEYS)) {
+                ps.setLong(1, orderId);
+                ps.executeUpdate();
+
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    keys.next();
+                    return keys.getLong(1);
+                }
+            }
+    }
+
+    private void holdLine(Connection conn, StockRequest line) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(HOLD_STOCK)) {
+            ps.setInt(1, line.getQuantity());
+            ps.setLong(2, line.getBookId());
+            ps.setInt(3, line.getQuantity());
+            int rows = ps.executeUpdate();
+            
+            if (rows == 0) {
+                if (!stockExists(conn, line.getBookId())) {
+                    throw new StockNotFoundException("No stock found for book " + line.getBookId());
+                }
+                throw new OutOfStockException("Book " + line.getBookId() + " is out of stock.");
+            }
+        }
+    }
+
+    private boolean stockExists(Connection conn, long bookId) throws SQLException {
+        try(PreparedStatement ps = conn.prepareStatement(FIND_STOCK)) {
+            ps.setLong(1, bookId);
+            
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    private void insertItem(Connection conn, long reservationId, StockRequest line) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(INSERT_ITEM)) {
+            ps.setLong(1, reservationId);
+            ps.setLong(2, line.getBookId());
+            ps.setInt(3, line.getQuantity());
+            ps.executeUpdate();
+        }
     }
 
     @Override

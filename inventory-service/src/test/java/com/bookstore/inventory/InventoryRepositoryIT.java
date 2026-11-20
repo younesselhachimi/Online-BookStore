@@ -2,7 +2,11 @@ package com.bookstore.inventory;
 
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
@@ -10,6 +14,9 @@ import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import com.bookstore.inventory.exception.DuplicateReservationException;
+import com.bookstore.inventory.exception.OutOfStockException;
+import com.bookstore.inventory.model.StockRequest;
 import com.bookstore.inventory.repository.MySqlInventoryRepository;
 import com.mysql.cj.jdbc.MysqlDataSource;
 
@@ -58,5 +65,56 @@ public class InventoryRepositoryIT {
     @Test 
     void missingBookReturnNull() {
         assertNull(repo.findStock(11L));
+    }
+
+    @Test 
+    void reserveHoldsStock() {
+        repo.updateStock(100L, 5);
+        repo.reserve(1L, List.of(new StockRequest(100L, 2)));
+        
+        assertEquals(2, repo.findStock(100L).getHeld());
+        assertEquals(3, repo.findStock(100L).available());
+    }
+
+    @Test 
+    void shortageRollsBackAllLines() {
+        repo.updateStock(101L, 5);
+        repo.updateStock(102L, 1);
+
+        assertThrows(
+            OutOfStockException.class, 
+            () -> repo.reserve(2L, List.of(new StockRequest(101L, 2), new StockRequest(102L, 3)))
+        );
+        assertEquals(0, repo.findStock(101L).getHeld());
+    }
+
+    @Test 
+    void sameOrderTwiceConfilicts() {
+        repo.updateStock(103L, 3);
+        repo.reserve(3L, List.of(new StockRequest(103L, 1)));
+
+        assertThrows(
+            DuplicateReservationException.class,
+            () -> repo.reserve(3L, List.of(new StockRequest(103L, 1)))
+        );
+    }
+
+    @Test 
+    void updateKeepHeld() {
+        repo.updateStock(104L, 5);
+        repo.reserve(4L, List.of(new StockRequest(104L, 2)));
+        repo.updateStock(104L, 10);
+
+        assertEquals(2, repo.findStock(104L).getHeld());
+    }
+
+    @Test 
+    void updateBeloHeldRejected() {
+        repo.updateStock(105L, 5);
+        repo.reserve(5L, List.of(new StockRequest(105L, 2)));
+        
+        assertThrows(IllegalArgumentException.class,
+            () -> repo.updateStock(105L, 1)
+        );
     }
 }
