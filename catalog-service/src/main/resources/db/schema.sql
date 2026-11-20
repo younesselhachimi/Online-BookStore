@@ -1,4 +1,5 @@
-
+-- Initial Catalog schema: run once against a new, empty database.
+-- Includes all current tables, generated IDs, and uniqueness constraints.
 -- To deliberately reset a development database, run reset-dev.sql first.
 
 
@@ -17,14 +18,16 @@ CREATE TABLE authors (
     birth_date DATE,
 
     -- Optional nationality.
-    nationality TEXT,
-
-    -- Optional birthplace.
-    -- AuthorService requires it when adding an author whose name already exists.
-    -- Birthplace does not guarantee that authors are different people but just an extra info.
-    birth_place TEXT
+    nationality TEXT
 );
 
+-- Enforce the chosen duplicate rule even under concurrent inserts.
+-- Unknown birth dates or nationalities do not establish a duplicate.
+CREATE UNIQUE INDEX authors_identity_unique
+    ON authors (LOWER(BTRIM(name)), birth_date, LOWER(BTRIM(nationality)))
+    WHERE birth_date IS NOT NULL
+      AND nationality IS NOT NULL
+      AND BTRIM(nationality) <> '';
 
 -- CATEGORIES
 CREATE TABLE categories (
@@ -70,6 +73,6 @@ CREATE TABLE books (
 -- RETURNING id gives the generated ID back to the caller.
 --
 -- Example:
--- INSERT INTO authors (name, birth_place)
--- VALUES ('Ahmed Hassan', 'Rabat')
+-- INSERT INTO authors (name, birth_date, nationality)
+-- VALUES ('Ahmed Hassan', DATE '1980-01-01', 'Moroccan')
 -- RETURNING id;

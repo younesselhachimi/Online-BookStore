@@ -127,9 +127,9 @@ class BookServiceTest {
         when(authorRepository.findById(2L)).thenReturn(author);
         when(categoryRepository.findById(2L)).thenReturn(category);
 
-        assertThrows(IllegalStateException.class,
+        assertThrows(IllegalArgumentException.class,
                 () -> catalogService.addBook(" ", 2L, 2L, 9990L, "cover"));
-        assertThrows(IllegalStateException.class,
+        assertThrows(IllegalArgumentException.class,
                 () -> catalogService.addBook("Othello", 2L, 2L, -1L, "cover"));
 
         verifyNoInteractions(bookRepository);
@@ -145,6 +145,25 @@ class BookServiceTest {
         
         doThrow(NoSuchElementException.class).when(bookRepository).update(any());
         assertThrows(BookNotFoundException.class, () -> catalogService.editBook(44L, "Atomic Habits", author.getId(), category.getId(), 11999L, "its cover"));
+    }
+
+    @Test
+    void editBookRejectsAnUnknownAuthorBeforeSaving() {
+        assertThrows(IllegalArgumentException.class,
+                () -> catalogService.editBook(42L, "Othello", 2L, 2L, 9990L, null));
+
+        verifyNoInteractions(bookRepository);
+    }
+
+    @Test
+    void editBookRejectsAnUnknownCategoryBeforeSaving() {
+        Author author = new Author.Builder().id(2L).name("Shakespeare").build();
+        when(authorRepository.findById(2L)).thenReturn(author);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> catalogService.editBook(42L, "Othello", 2L, 2L, 9990L, null));
+
+        verifyNoInteractions(bookRepository);
     }
 
     @Test 

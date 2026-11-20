@@ -12,3 +12,14 @@ use Gson to convert between Java objects and JSON.
 
 Gson is shown in the Lecture 6 Design Patterns Maven example.
 The HTTP server and client APIs ship with JDK 17.
+
+## Catalog Builder validation
+
+Author and Book Builders use IllegalStateException when required values are
+missing (null), including IDs when build() is called. They use
+IllegalArgumentException for invalid supplied values, such as blank names or
+titles and negative prices. Optional author details may remain null.
+
+validate() checks creation data before a database-generated ID is available;
+build() also requires the ID. Service methods validate their arguments and
+references with IllegalArgumentException before asking repositories to save.

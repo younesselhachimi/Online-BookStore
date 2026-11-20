@@ -50,22 +50,10 @@ public class BookService {
     public List<Book> searchBooks(String title, Long authorId, Long categoryId) {
         return bookRepository.search(title, authorId, categoryId);
     }
-/* 
-    public List<Category> listCategories() {
-        return categoryRepository.findAll();
-    }
-*/
     public Book addBook(String title, long authorId, long categoryId,
                         long priceInCentimes, String coverReference) {
-        Author author = authorRepository.findById(authorId);
-        if (author == null) {
-            throw new IllegalArgumentException("Unknown author ID: " + authorId);
-        }
-
-        Category category = categoryRepository.findById(categoryId);
-        if (category == null) {
-            throw new IllegalArgumentException("Unknown category ID: " + categoryId);
-        }
+        Author author = requireAuthor(authorId);
+        Category category = requireCategory(categoryId);
 
         new Book.Builder()
                 .title(title)
@@ -95,15 +83,8 @@ public class BookService {
 
     private Book buildBook(long id, String title, long authorId, long categoryId,
                            long priceInCentimes, String coverReference) {
-        Author author = authorRepository.findById(authorId);
-        if (author == null) {
-            throw new IllegalArgumentException("Unknown author ID: " + authorId);
-        }
-
-        Category category = categoryRepository.findById(categoryId);
-        if (category == null) {
-            throw new IllegalArgumentException("Unknown category ID: " + categoryId);
-        }
+        Author author = requireAuthor(authorId);
+        Category category = requireCategory(categoryId);
 
         return new Book.Builder()
                 .id(id)
@@ -113,5 +94,21 @@ public class BookService {
                 .priceInCentimes(priceInCentimes)
                 .coverReference(coverReference)
                 .build();
+    }
+
+    private Author requireAuthor(long id) {
+        Author author = authorRepository.findById(id);
+        if (author == null) {
+            throw new IllegalArgumentException("Unknown author ID: " + id);
+        }
+        return author;
+    }
+
+    private Category requireCategory(long id) {
+        Category category = categoryRepository.findById(id);
+        if (category == null) {
+            throw new IllegalArgumentException("Unknown category ID: " + id);
+        }
+        return category;
     }
 }

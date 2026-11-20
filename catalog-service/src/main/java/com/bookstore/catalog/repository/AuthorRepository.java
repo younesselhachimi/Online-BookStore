@@ -21,13 +21,17 @@ public interface AuthorRepository {
 
     /**
      * Adds an author with a generated ID.
-     * Name is required; birth date, nationality, and birthPlace may be null.
-     * Different authors may share a name. AuthorService requires a birthplace
-     * when creating another author with an existing name.
+     * Name is required. Birth date and nationality may be null only when
+     * no author with the same name exists. Otherwise both are required.
+     * Rejects a matching name, birth date, and nationality when both optional
+     * fields are known. Name and nationality comparisons ignore case and
+     * surrounding spaces. Implementations must enforce this atomically.
      *
      * @return the saved author, including its generated ID
-     * @throws IllegalArgumentException if the name is null or blank
+     * @throws IllegalArgumentException if the name is null or blank,
+     *         identifying details are missing for an existing name,
+     *         or all three identifying fields match an existing author
      * @throws IllegalStateException if a database operation fails
      */
-    Author add(String name, LocalDate birthDate, String nationality, String birthPlace);
+    Author add(String name, LocalDate birthDate, String nationality);
 }

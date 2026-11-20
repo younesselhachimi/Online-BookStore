@@ -34,12 +34,20 @@ Never run it during normal startup or against production.
 psql -U catalog_user -d catalog_db -v ON_ERROR_STOP=1 --single-transaction -f catalog-service/src/main/resources/db/reset-dev.sql
 ```
 
-For later changes to an existing database, add numbered SQL files under
-`catalog-service/src/main/resources/db/migrations/` using `ALTER TABLE` where
-appropriate. Apply them once, in order, and record which have been applied.
-Keep `schema.sql` consistent for fresh installations. No migration runner is
-configured yet. The current schema already includes `birth_place`, so an
-additional migration to add that column is unnecessary for fresh installations.
+All current database definitions are in `schema.sql`; no migration scripts are
+needed for the initial setup. Authors have no birthplace column. Once a database
+contains records, future structure changes should use `ALTER TABLE` rather than
+resetting tables or rerunning this initialization script.
+
+Authors are rejected as duplicates only when name, birth date, and nationality
+all match. Names and nationalities are compared without case or surrounding
+spaces. For a new name, birth date and nationality are optional. When the name
+already exists, AuthorService rejects missing details: birth date first, then
+nationality. The caller must collect those details before trying again. The
+future repository implementation must enforce this existing-name requirement
+atomically as well; the unique index alone only prevents complete duplicate
+combinations. This is the project's chosen matching rule, not a guarantee of
+real-world identity.
 
 ## Key features
 

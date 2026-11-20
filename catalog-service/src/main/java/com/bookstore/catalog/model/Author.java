@@ -8,14 +8,12 @@ public final class Author {
     private final String name;
     private final LocalDate birthDate;
     private final String nationality;
-    private final String birthPlace;
 
     private Author(Builder builder) {
         this.id = builder.id;
         this.name = builder.name;
         this.birthDate = builder.birthDate;
         this.nationality = builder.nationality;
-        this.birthPlace = builder.birthPlace;
     }
 
     public long getId() {
@@ -34,17 +32,12 @@ public final class Author {
         return nationality;
     }
 
-    public String getBirthPlace() {
-        return birthPlace;
-    }
-
     public static class Builder {
 
         private Long id;
         private String name;
         private LocalDate birthDate;
         private String nationality;
-        private String birthPlace;
 
         public Builder id(long id) {
             this.id = id;
@@ -66,13 +59,11 @@ public final class Author {
             return this;
         }
 
-        public Builder birthPlace(String birthPlace) {
-            this.birthPlace = birthPlace;
-            return this;
-        }
-
         public void validate() {
-            if (name == null || name.isBlank()) {
+            if (name == null) {
+                throw new IllegalStateException("Author name is required");
+            }
+            if (name.isBlank()) {
                 throw new IllegalArgumentException("Author name must not be blank");
             }
         }

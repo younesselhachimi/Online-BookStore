@@ -54,7 +54,7 @@ class BookTest {
     void rejectsANegativePrice() {
         Book.Builder builder = validBuilder().priceInCentimes(-1);
 
-        assertThrows(IllegalStateException.class, builder::build);
+        assertThrows(IllegalArgumentException.class, builder::build);
     }
 
     @Test
@@ -71,6 +71,13 @@ class BookTest {
     @Test
     void rejectsABlankTitle() {
         Book.Builder builder = validBuilder().title("   ");
+
+        assertThrows(IllegalArgumentException.class, builder::build);
+    }
+
+    @Test
+    void rejectsAMissingTitle() {
+        Book.Builder builder = validBuilder().title(null);
 
         assertThrows(IllegalStateException.class, builder::build);
     }

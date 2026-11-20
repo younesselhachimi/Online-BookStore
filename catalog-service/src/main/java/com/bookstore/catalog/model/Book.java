@@ -95,8 +95,11 @@ public final class Book {
          * Validates creation data before an ID has been allocated.
          */
         public void validate() {
-            if (title == null || title.isBlank()) {
-                throw new IllegalStateException(
+            if (title == null) {
+                throw new IllegalStateException("Book title is required");
+            }
+            if (title.isBlank()) {
+                throw new IllegalArgumentException(
                         "Book title must not be blank");
             }
 
@@ -110,8 +113,11 @@ public final class Book {
                         "Book category is required");
             }
 
-            if (priceInCentimes == null || priceInCentimes < 0) {
-                throw new IllegalStateException(
+            if (priceInCentimes == null) {
+                throw new IllegalStateException("Book price is required");
+            }
+            if (priceInCentimes < 0) {
+                throw new IllegalArgumentException(
                         "Book price must be zero or greater");
             }
         }
