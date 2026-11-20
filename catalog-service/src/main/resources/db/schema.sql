@@ -1,8 +1,5 @@
--- delete the tables and all their existing data if exist before.
--- Drop books first because it references authors and categories.
-DROP TABLE IF EXISTS books;
-DROP TABLE IF EXISTS authors;
-DROP TABLE IF EXISTS categories;
+
+-- To deliberately reset a development database, run reset-dev.sql first.
 
 
 -- AUTHORS

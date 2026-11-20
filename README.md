@@ -10,6 +10,37 @@ We will build an online bookstore as a set of microservices with a JavaFX shoppi
 - **Inventory service:** stock levels and reservations — MySQL.
 - **Order service:** carts and orders; calls Inventory and a simulated Payment endpoint — PostgreSQL.
 
+## Catalog database scripts
+
+The scripts in `catalog-service/src/main/resources/db/` are manual PostgreSQL
+scripts. They are not configured to run automatically at application startup.
+
+For a new, empty Catalog database, run the following from the repository root,
+replacing `catalog_user` and `catalog_db` with your PostgreSQL user and database:
+
+```powershell
+psql -U catalog_user -d catalog_db -v ON_ERROR_STOP=1 --single-transaction -f catalog-service/src/main/resources/db/schema.sql
+```
+
+`schema.sql` creates tables and generated IDs without deleting existing data.
+It is an initial setup script, not a script to rerun on existing tables.
+
+To deliberately erase a development Catalog database, run `reset-dev.sql`
+manually, then run the setup command above again. The reset deletes all Catalog
+records and removes identity sequences; recreation starts the ID generators over.
+Never run it during normal startup or against production.
+
+```powershell
+psql -U catalog_user -d catalog_db -v ON_ERROR_STOP=1 --single-transaction -f catalog-service/src/main/resources/db/reset-dev.sql
+```
+
+For later changes to an existing database, add numbered SQL files under
+`catalog-service/src/main/resources/db/migrations/` using `ALTER TABLE` where
+appropriate. Apply them once, in order, and record which have been applied.
+Keep `schema.sql` consistent for fresh installations. No migration runner is
+configured yet. The current schema already includes `birth_place`, so an
+additional migration to add that column is unnecessary for fresh installations.
+
 ## Key features
 
 - JavaFX client: catalogue grid with covers, search and filters, cart, checkout, order history.
