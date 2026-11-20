@@ -15,7 +15,9 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.bookstore.inventory.exception.DuplicateReservationException;
+import com.bookstore.inventory.exception.InvalidTransitionException;
 import com.bookstore.inventory.exception.OutOfStockException;
+import com.bookstore.inventory.exception.ReservationNotFoundException;
 import com.bookstore.inventory.model.StockRequest;
 import com.bookstore.inventory.repository.MySqlInventoryRepository;
 import com.mysql.cj.jdbc.MysqlDataSource;
@@ -115,6 +117,48 @@ public class InventoryRepositoryIT {
         
         assertThrows(IllegalArgumentException.class,
             () -> repo.updateStock(105L, 1)
+        );
+    }
+
+    @Test 
+    void confirmConsumesStock() {
+        repo.updateStock(106L, 5);
+        repo.reserve(6L, List.of(new StockRequest(106L, 2)));
+        repo.confirm(6L);
+
+        assertEquals(3, repo.findStock(106L).getOnHand());
+        assertEquals(0, repo.findStock(106L).getHeld());
+    }
+
+    @Test 
+    void releaseRestoresAvailability() {
+        repo.updateStock(107L, 5);
+        repo.reserve(7L, List.of(new StockRequest(107L, 2)));
+        repo.release(7L);
+
+        assertEquals(5, repo.findStock(107L).getOnHand());
+        assertEquals(0, repo.findStock(107L).getHeld());
+        assertEquals(5, repo.findStock(107L).available());
+    }
+
+    @Test 
+    void confirmTwiceConflicts() {
+        repo.updateStock(108L, 5);
+        repo.reserve(8L, List.of(new StockRequest(108L, 2)));
+        repo.confirm(8L);
+        
+        assertThrows(
+            InvalidTransitionException.class,
+            () -> repo.confirm(8L)
+        );
+        assertEquals(3, repo.findStock(108L).getOnHand());
+    }
+
+    @Test 
+    void confirmUnknownOrder() {
+        assertThrows(
+            ReservationNotFoundException.class,
+            () -> repo.confirm(9L)
         );
     }
 }
