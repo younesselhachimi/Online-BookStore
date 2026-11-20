@@ -4,9 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
@@ -18,6 +23,7 @@ import com.bookstore.inventory.exception.DuplicateReservationException;
 import com.bookstore.inventory.exception.InvalidTransitionException;
 import com.bookstore.inventory.exception.OutOfStockException;
 import com.bookstore.inventory.exception.ReservationNotFoundException;
+import com.bookstore.inventory.model.Reservation;
 import com.bookstore.inventory.model.StockRequest;
 import com.bookstore.inventory.repository.MySqlInventoryRepository;
 import com.mysql.cj.jdbc.MysqlDataSource;
@@ -160,5 +166,33 @@ public class InventoryRepositoryIT {
             ReservationNotFoundException.class,
             () -> repo.confirm(9L)
         );
+    }
+
+    @Test
+    void twoOrdersCannotReserveLastCopy() throws Exception {
+        repo.updateStock(110L, 1);
+        
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        Callable<Reservation> a = () -> { start.await(); return repo.reserve(10L, List.of(new StockRequest(110L, 1))); };
+        Callable<Reservation> b = () -> { start.await(); return repo.reserve(11L, List.of(new StockRequest(110L, 1))); };
+
+        Future<Reservation> fa = pool.submit(a);
+        Future<Reservation> fb = pool.submit(b);
+        start.countDown();
+
+        int ok = 0, outOfStock = 0;
+        for (Future<Reservation> f : List.of(fa, fb)) {
+            try { f.get(); ok++; }
+            catch (ExecutionException e) {
+                if (e.getCause() instanceof OutOfStockException) outOfStock++;
+            }
+        }
+        pool.shutdown();
+
+        assertEquals(1, ok);
+        assertEquals(1, outOfStock);
+        assertEquals(1, repo.findStock(110L).getHeld());
     }
 }
