@@ -5,6 +5,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -15,7 +17,9 @@ import com.bookstore.inventory.exception.InvalidTransitionException;
 import com.bookstore.inventory.exception.OutOfStockException;
 import com.bookstore.inventory.exception.ReservationNotFoundException;
 import com.bookstore.inventory.exception.StockNotFoundException;
+import com.bookstore.inventory.model.Reservation;
 import com.bookstore.inventory.model.StockItem;
+import com.bookstore.inventory.model.StockRequest;
 import com.bookstore.inventory.service.InventoryService;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
@@ -86,15 +90,51 @@ import com.google.gson.JsonParseException;
 
     private void getStock(HttpExchange ex, String cid, String[] parts) throws IOException {
         requireAdmin(ex);
-        
+
         long bookId = Long.parseLong(parts[parts.length-1]);
         StockItem item = service.getStock(bookId);
         sendJson(ex, 200, new StockResponse(bookId, item.getOnHand(), item.available()), cid);
     }
-    private void updateStock(HttpExchange ex, String cid, String[] parts) throws IOException { }
-    private void reserve(HttpExchange ex, String cid) throws IOException { }
-    private void confirm(HttpExchange ex, String cid, String[] parts) throws IOException { }
-    private void release(HttpExchange ex, String cid, String[] parts) throws IOException { }
+    private void updateStock(HttpExchange ex, String cid, String[] parts) throws IOException {
+        requireAdmin(ex);
+
+        long bookId = Long.parseLong(parts[parts.length-1]);
+        StockUpdateRequest req = readJson(ex, StockUpdateRequest.class);
+
+        if (req == null || req.onHand() == null)
+            throw new IllegalArgumentException("onHand is required.");
+
+        StockItem item = service.updateStock(bookId, req.onHand());
+        sendJson(ex, 200, new StockResponse(bookId, item.getOnHand(), item.available()), cid);
+    }
+    private void reserve(HttpExchange ex, String cid) throws IOException {
+        ReservationRequest req = readJson(ex, ReservationRequest.class);
+
+        if (req == null || req.items() == null) 
+            throw new IllegalArgumentException("orderId and items are required.");
+
+        List<StockRequest> lines = new ArrayList<>();
+        for (ReservationRequest.Item item : req.items()) {
+            if (item == null)
+                throw new IllegalArgumentException("Item cannot be null.");
+
+            StockRequest line = new StockRequest(item.bookId(), item.quantity());
+            lines.add(line);
+        }
+
+        Reservation r = service.reserve(req.orderId(), lines);
+        sendJson(ex, 200, new ReservationResponse(r.getOrderId(), r.getStatus()), cid);
+    }
+    private void confirm(HttpExchange ex, String cid, String[] parts) throws IOException {
+        long orderId = Long.parseLong(parts[parts.length-2]);
+        Reservation r = service.confirmReservation(orderId);
+        sendJson(ex, 200, new ReservationResponse(r.getOrderId(), r.getStatus()), cid);
+    }
+    private void release(HttpExchange ex, String cid, String[] parts) throws IOException {
+        long orderId = Long.parseLong(parts[parts.length-2]);
+        Reservation r = service.releaseReservation(orderId);
+        sendJson(ex, 200, new ReservationResponse(r.getOrderId(), r.getStatus()), cid);
+    }
     private void sendError(HttpExchange ex, RuntimeException e, String cid) throws IOException {
         int status; String code;
 
