@@ -9,9 +9,16 @@ import java.util.UUID;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
-
+import com.bookstore.inventory.exception.DuplicateReservationException;
+import com.bookstore.inventory.exception.ForbiddenException;
+import com.bookstore.inventory.exception.InvalidTransitionException;
+import com.bookstore.inventory.exception.OutOfStockException;
+import com.bookstore.inventory.exception.ReservationNotFoundException;
+import com.bookstore.inventory.exception.StockNotFoundException;
+import com.bookstore.inventory.model.StockItem;
 import com.bookstore.inventory.service.InventoryService;
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
 
  public class InventoryHandler implements HttpHandler {
     private final InventoryService service;
@@ -77,11 +84,44 @@ import com.google.gson.Gson;
         try (OutputStream os = ex.getResponseBody()) { os.write(bytes); }
     }
 
-    private void getStock(HttpExchange ex, String cid, String[] parts) throws IOException { }
+    private void getStock(HttpExchange ex, String cid, String[] parts) throws IOException {
+        requireAdmin(ex);
+        
+        long bookId = Long.parseLong(parts[parts.length-1]);
+        StockItem item = service.getStock(bookId);
+        sendJson(ex, 200, new StockResponse(bookId, item.getOnHand(), item.available()), cid);
+    }
     private void updateStock(HttpExchange ex, String cid, String[] parts) throws IOException { }
     private void reserve(HttpExchange ex, String cid) throws IOException { }
     private void confirm(HttpExchange ex, String cid, String[] parts) throws IOException { }
     private void release(HttpExchange ex, String cid, String[] parts) throws IOException { }
-    private void sendError(HttpExchange ex, RuntimeException e, String cid) throws IOException { }
-}
+    private void sendError(HttpExchange ex, RuntimeException e, String cid) throws IOException {
+        int status; String code;
 
+        if (e instanceof ReservationNotFoundException) {
+            status = 404; code = "RESERVATION_NOT_FOUND";
+        } else if (e instanceof StockNotFoundException) {
+            status = 404; code = "STOCK_NOT_FOUND"; 
+        } else if (e instanceof OutOfStockException) {
+            status = 409 ; code = "OUT_OF_STOCK";
+        } else if (e instanceof InvalidTransitionException) {
+            status = 409; code = "CONFLICT";
+        } else if (e instanceof ForbiddenException) {
+            status = 403; code = "FORBIDDEN";
+        } else if (e instanceof DuplicateReservationException) {
+            status = 409; code = "DUPLICATE_ID";
+        } else if (e instanceof IllegalArgumentException || e instanceof JsonParseException) {
+            status = 400; code = "INVALID_INPUT";
+        } else {
+            status = 503; code = "SERVICE_UNAVAILABLE";
+        }
+
+        sendJson(ex, status, new ErrorResponse(code, e.getMessage(), cid), cid);
+    }
+
+    private void requireAdmin(HttpExchange ex) {
+        String role = ex.getRequestHeaders().getFirst("X-User-Role");
+        if (!"ADMIN".equals(role))
+            throw new ForbiddenException("Admin role required.");
+    }
+}
