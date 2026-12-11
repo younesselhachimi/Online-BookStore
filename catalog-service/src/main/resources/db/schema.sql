@@ -21,13 +21,7 @@ CREATE TABLE authors (
     nationality TEXT
 );
 
--- Enforce the chosen duplicate rule even under concurrent inserts.
--- Unknown birth dates or nationalities do not establish a duplicate.
-CREATE UNIQUE INDEX authors_identity_unique
-    ON authors (LOWER(BTRIM(name)), birth_date, LOWER(BTRIM(nationality)))
-    WHERE birth_date IS NOT NULL
-      AND nationality IS NOT NULL
-      AND BTRIM(nationality) <> '';
+
 
 -- CATEGORIES
 CREATE TABLE categories (
