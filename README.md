@@ -36,18 +36,27 @@ psql -U catalog_user -d catalog_db -v ON_ERROR_STOP=1 --single-transaction -f ca
 
 All current database definitions are in `schema.sql`; no migration scripts are
 needed for the initial setup. Authors have no birthplace column. Once a database
-contains records, future structure changes should use `ALTER TABLE` rather than
-resetting tables or rerunning this initialization script.
+contains records, use explicit migration SQL for structure changes so existing
+author and book data are preserved.
 
-Authors are rejected as duplicates only when name, birth date, and nationality
-all match. Names and nationalities are compared without case or surrounding
-spaces. For a new name, birth date and nationality are optional. When the name
-already exists, AuthorService rejects missing details: birth date first, then
-nationality. The caller must collect those details before trying again. The
-future repository implementation must enforce this existing-name requirement
-atomically as well; the unique index alone only prevents complete duplicate
-combinations. This is the project's chosen matching rule, not a guarantee of
-real-world identity.
+## Author creation
+
+An author needs a name. Birth date and nationality are optional even when the
+name already exists. Catalog normalizes name whitespace before validating it
+and looks up existing names without regard to case.
+
+- **New name.** Catalog creates the author and returns the generated ID.
+- **Exactly one eligible record.** Catalog reuses it when the name, birth
+  date, and nationality match and the author has no books. Two missing values
+  for the same field count as equal under this rule.
+- **Several eligible records.** Catalog returns all eligible authors so the
+  caller can choose by ID.
+- **Same name with zero eligible records.** Catalog returns the same-name
+  candidates. If the caller confirms that this is a different person, Catalog
+  checks again and creates a new author if there is still no eligible record.
+
+The [author creation log](docs/author-creation-log.md) summarizes the outcomes
+in one table.
 
 ## Key features
 
@@ -60,7 +69,8 @@ real-world identity.
 
 - Order rules specified by unit tests first (empty cart, out-of-stock item, payment refused).
 - Contract tests: the Order service’s expectations of the Inventory API are written as WireMock stubs and verified against the real Inventory service.
-- Repository tests with Testcontainers for each database.
+- Catalog author repository tests run against a dedicated local PostgreSQL test database.
+- Testcontainers is planned for database integration tests across the project.
 - End-to-end scenario on the composed stack: register, buy two books, check stock decreased.
 
 ## CI/CD and Docker — GitHub Actions
