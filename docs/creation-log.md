@@ -1,4 +1,6 @@
-# Catalog creation log
+# Bookstore creation log
+
+Catalog sections come first, then Inventory and Order.
 
 ## Author creation
 
@@ -374,3 +376,329 @@ temporary Compose project. Catalog create/read/search and Inventory stock
 write/read succeeded. Stopping PostgreSQL produced correlated 503 responses.
 Records in both databases survived `down` followed by `up`. The temporary test
 containers and volumes were removed afterward.
+
+## Inventory: stock and reservation model (Adam/01)
+
+Inventory tracks how many copies of each book exist and holds copies for an order during checkout. The model and service were written and tested first, with no database and no HTTP.
+
+### Models
+
+| Class | What it holds | Rules |
+| --- | --- | --- |
+| `StockItem` | `bookId`, `onHand`, `held` | Immutable. `available()` returns `onHand - held`. |
+| `StockRequest` | One reservation line: `bookId` and `quantity` | Rejects a book ID or quantity of zero or less. |
+| `Reservation` | `orderId`, its `StockRequest` lines and a `Status` | `Status` is `HELD`, `CONFIRMED` or `RELEASED`. The constructor rejects a nonpositive order ID and an empty line list. `confirm()` and `release()` work only from `HELD` and return a new `Reservation`; otherwise they throw `InvalidTransitionException`. |
+
+The stock numbers move like this for book 42 with 5 copies.
+
+| Step | onHand | held | available |
+| --- | --- | --- | --- |
+| Start | 5 | 0 | 5 |
+| Reserve 2 | 5 | 2 | 3 |
+| Confirm | 3 | 0 | 3 |
+| Or release instead | 5 | 0 | 5 |
+
+### Service and repository methods
+
+| `InventoryService` method | Repository method | What they do |
+| --- | --- | --- |
+| `getStock(bookId)` | `StockRepository.findStock(bookId)` | The repository returns `null` for an unknown book. The service throws `StockNotFoundException`. |
+| `updateStock(bookId, onHand)` | `StockRepository.updateStock(bookId, onHand)` | The service rejects a negative count. The repository creates the row or replaces `onHand` while keeping `held`. |
+| `reserve(orderId, lines)` | `ReservationRepository.reserve(orderId, lines)` | The service rejects a nonpositive order ID, an empty list and the same book twice. The repository holds every line or none. |
+| `confirmReservation(orderId)` | `ReservationRepository.confirm(orderId)` | Moves a `HELD` reservation to `CONFIRMED` and removes the copies from stock. |
+| `releaseReservation(orderId)` | `ReservationRepository.release(orderId)` | Moves a `HELD` reservation to `RELEASED` and makes the copies available again. |
+
+### Exceptions
+
+| Exception | When |
+| --- | --- |
+| `StockNotFoundException` | No stock row exists for the book. |
+| `OutOfStockException` | A line asks for more copies than are available. |
+| `DuplicateReservationException` | The order already has a reservation. |
+| `ReservationNotFoundException` | No reservation exists for the order. |
+| `InvalidTransitionException` | Confirm or release on a reservation that is not `HELD`. |
+| `ForbiddenException` | An admin route is called without `X-User-Role: ADMIN`. |
+
+### Unit tests
+
+`InventoryServiceTest` runs the service against `InMemoryInventoryRepository`, a hand-written fake that implements both repository interfaces with maps. It checks every line first and only then writes, so a shortage changes nothing.
+
+| Test | What it proves |
+| --- | --- |
+| `rejectsInvalidQuantity` | A quantity of zero or less is rejected. |
+| `shortageHoldsNothing` | One short line leaves every book's stock unchanged. |
+| `twoBookReservationHoldsBoth` | All lines of one order are held together. |
+| `confirmConsumesHeldStock` | Confirm lowers `onHand` and `held`. |
+| `releaseRestoresAvailability` | Release returns the held copies. |
+| `confirmTwiceThrows` | A confirmed reservation cannot be confirmed again. |
+| `duplicateBookRejected` | The same book twice in one request is rejected. |
+| `sameOrderTwiceConflicts` | A second reservation for the same order is rejected. |
+
+### Design decisions
+
+- **No Builder for `StockItem`.** It has three required fields, so a constructor is simpler (KISS, YAGNI).
+- **Two repository interfaces, one implementation.** `StockRepository` and `ReservationRepository` keep the interfaces small (Interface Segregation). One class implements both so a reservation and its stock change can share one transaction.
+- **Dependency Inversion.** `InventoryService` receives both repositories through its constructor and never creates them.
+
+## Inventory: MySQL persistence (Adam/02)
+
+[`MySqlInventoryRepository`](../inventory-service/src/main/java/com/bookstore/inventory/repository/MySqlInventoryRepository.java) implements both repository interfaces with JDBC and a `DataSource`.
+
+### Schema
+
+[`inventory-service/src/main/resources/db/schema.sql`](../inventory-service/src/main/resources/db/schema.sql)
+
+| Table | Columns and rules |
+| --- | --- |
+| `stock` | `book_id` primary key, `on_hand`, `held`. `CHECK (held >= 0)` and `CHECK (on_hand >= held)`. |
+| `reservations` | Generated `id`, `order_id` `UNIQUE`, `status` `ENUM('HELD','CONFIRMED','RELEASED')`. |
+| `reservation_items` | `reservation_id` and `book_id` as a composite primary key, `quantity > 0`, foreign keys to `reservations` and `stock`. |
+
+The checks repeat the Java rules in the database as a second safety net.
+
+### Repository methods
+
+| Method | What it does |
+| --- | --- |
+| `findStock(bookId)` | Reads one row. Returns `null` when the book has no stock row. |
+| `updateStock(bookId, onHand)` | `INSERT … ON DUPLICATE KEY UPDATE on_hand = ?` creates the row or changes `on_hand` and keeps `held`. MySQL error 3819 (a failed `CHECK`, for example `on_hand` below `held`) becomes `IllegalArgumentException`. |
+| `reserve(orderId, requests)` | One transaction: insert the reservation, then for each line run the guarded update and insert the line. Commits at the end and rolls back on any error. MySQL error 1062 (duplicate `order_id`) becomes `DuplicateReservationException`. |
+| `confirm(orderId)` / `release(orderId)` | Both call `finish(orderId, status)`. One transaction changes the status only if it is `HELD`, reads the lines, then adjusts stock. |
+
+### The guarded update
+
+```sql
+UPDATE stock SET held = held + ?
+WHERE book_id = ? AND on_hand - held >= ?
+```
+
+The row changes only if enough copies are available. When zero rows change, `stockExists()` tells a missing book (`StockNotFoundException`) from a shortage (`OutOfStockException`). MySQL locks the row during the update, so when two orders race for the last copy, the second one sees zero rows changed. Confirm and release use the same idea with `WHERE status = 'HELD'`, and the status changes before the stock does.
+
+### Private helpers
+
+| Method | What it does |
+| --- | --- |
+| `mapStock()` | Builds a `StockItem` from one row. |
+| `insertReservation()` | Inserts the reservation and returns its generated ID with `getGeneratedKeys()`. |
+| `holdLine()` | Runs the guarded update for one line and throws the right exception when no row changed. |
+| `stockExists()` | Checks whether a stock row exists for a book. |
+| `insertItem()` | Inserts one reservation line. |
+| `finish()` | Shared transaction for confirm and release (DRY). |
+| `changeStatus()` | Updates the status only from `HELD`. Tells an unknown order (`ReservationNotFoundException`) from a wrong status (`InvalidTransitionException`). |
+| `reservationExists()` | Checks whether the order has a reservation. |
+| `findItems()` | Reads the lines of a reservation. |
+| `adjustForFinish()` | Confirm lowers `on_hand` and `held`. Release lowers only `held`. |
+
+### Repository integration tests
+
+`InventoryRepositoryIT` runs 14 tests against MySQL 8 in a Testcontainer, with the schema applied at startup. Each test uses its own book and order IDs because the database is shared by the class.
+
+`updateAndFind`, `updateExistingRow`, `negativeStockRejected`, `missingBookReturnNull`, `reserveHoldsStock`, `shortageRollsBackAllLines`, `sameOrderTwiceConfilicts`, `updateKeepHeld`, `updateBeloHeldRejected`, `confirmConsumesStock`, `releaseRestoresAvailability`, `confirmTwiceConflicts`, `confirmUnknownOrder`, `twoOrdersCannotReserveLastCopy`.
+
+`twoOrdersCannotReserveLastCopy` starts two threads together with a `CountDownLatch`. Both try to reserve the last copy. Exactly one succeeds and `held` ends at 1.
+
+## Inventory: HTTP API (Adam/02)
+
+### Routes
+
+| Method and path | Body | Success |
+| --- | --- | --- |
+| `GET /admin/stock/{bookId}` | none, needs `X-User-Role: ADMIN` | `200 {bookId, onHand, available}` |
+| `PUT /admin/stock/{bookId}` | `{onHand}`, needs `X-User-Role: ADMIN` | `200 {bookId, onHand, available}` |
+| `POST /internal/reservations` | `{orderId, items: [{bookId, quantity}]}` | `200 {orderId, status: "HELD"}` |
+| `PUT /internal/reservations/{orderId}/confirm` | none | `200 {orderId, status: "CONFIRMED"}` |
+| `PUT /internal/reservations/{orderId}/release` | none | `200 {orderId, status: "RELEASED"}` |
+| `GET /health` | none | `200` when MySQL answers, otherwise `503` |
+
+### Files
+
+| File | What it does |
+| --- | --- |
+| `InventoryHandler` | Routes the request by method and path, reads JSON with Gson, calls `InventoryService`, writes JSON. Reads `X-Correlation-Id` or creates a UUID and returns it on every response. |
+| `StockUpdateRequest`, `ReservationRequest` (+ `Item`) | Records for request bodies. |
+| `StockResponse`, `ReservationResponse`, `ErrorResponse` | Records for response bodies. |
+| `InventoryApplication` | Composition root. `main()` builds a `MysqlDataSource` from `DB_URL`, `DB_USER`, `DB_PASSWORD` and starts on `PORT` (default 8082). `start(DataSource, port)` wires repository → service → handler and returns the `HttpServer`, so tests can start it on port 0. |
+
+The records are kept separate from the domain classes. Gson does not call constructors, so the handler builds the domain objects itself and their validation runs. The JSON shape also differs from the model (`available` instead of `held`), and the contract with Order stays stable if the model changes.
+
+### Errors
+
+Every error returns `{code, message, correlationId}`. `sendError()` maps exceptions in one place.
+
+| Exception | Status and code |
+| --- | --- |
+| `ForbiddenException` | `403 FORBIDDEN` |
+| `StockNotFoundException` | `404 STOCK_NOT_FOUND` |
+| `ReservationNotFoundException` | `404 RESERVATION_NOT_FOUND` |
+| `OutOfStockException` | `409 OUT_OF_STOCK` |
+| `DuplicateReservationException` | `409 DUPLICATE_ID` |
+| `InvalidTransitionException` | `409 CONFLICT` |
+| `IllegalArgumentException`, `JsonParseException` | `400 INVALID_INPUT`. A non-numeric ID in the path is a `NumberFormatException`, which is an `IllegalArgumentException`. |
+| Anything else | `503 SERVICE_UNAVAILABLE` |
+
+### Contract tests
+
+`InventoryContractIT` starts the real application on a free port against a MySQL Testcontainer and sends real HTTP requests. It checks the `code` field rather than the message text, because the code is the contract. Each test uses its own book and order IDs.
+
+`putThenGetStock`, `stockWithoutAdminForbidden`, `unknownStockNotFound`, `reserveHolds`, `shortageOutOfStock`, `sameOrderTwiceDuplicate`, `confirmThenConfirmAgain`, `confirmUnknownOrderNotFound`.
+
+The routes were also checked by hand with `curl` against MySQL in Docker. Adam/02 was merged into `main` through pull request #1.
+
+## Order: cart and order models (Adam/03)
+
+### Cart
+
+| Class | What it does |
+| --- | --- |
+| `CartItem` | Immutable line: `bookId` and `quantity`, both positive. `withQuantity()` returns a new item. |
+| `Cart` | Belongs to one `customerId`. Stores lines in a `LinkedHashMap` keyed by book ID, so a book appears once and lines keep the order they were added in. |
+
+| `Cart` method | What it does |
+| --- | --- |
+| `addItem(bookId, quantity)` | Validates the line first, then `Map.merge` adds it or increases the quantity of the existing line. |
+| `updateQuantity(bookId, quantity)` | Replaces the quantity. The book must already be in the cart, and zero is rejected. |
+| `removeItem(bookId)` | Removes the line. Throws if the book is not in the cart. |
+| `getItems()` | Returns `List.copyOf(...)`, a read-only copy, so every change goes through the methods above. |
+
+The cart stores no prices. The order takes the price from Catalog at checkout.
+
+### Order
+
+| Class | What it does |
+| --- | --- |
+| `OrderLine` | Immutable snapshot of a bought book: `bookId`, `title`, `unitPriceInCentimes`, `quantity`. `totalInCentimes()` multiplies price by quantity. |
+| `OrderStatus` | `PENDING`, `RESERVED`, `CONFIRMED`, `FAILED`, `OUTCOME_UNKNOWN`. |
+| `Order` | `id`, `customerId`, read-only lines, status, payment reference and failure reason. Rejects an empty order, a null line and the same book twice. `totalInCentimes()` adds the line totals. `isOwnedBy()` checks the customer. |
+
+Title and price are copied into `OrderLine` when the order is placed, so the history stays correct if Catalog later changes them. Prices are whole centimes, like Catalog's `Book`.
+
+### Status transitions
+
+| Method | Allowed from | Moves to |
+| --- | --- | --- |
+| `markReserved()` | `PENDING` | `RESERVED` |
+| `markConfirmed(paymentReference)` | `RESERVED`, `OUTCOME_UNKNOWN` | `CONFIRMED` (needs a payment reference) |
+| `markFailed(reason)` | `PENDING`, `RESERVED`, `OUTCOME_UNKNOWN` | `FAILED` (needs a reason) |
+| `markOutcomeUnknown()` | `PENDING`, `RESERVED` | `OUTCOME_UNKNOWN` |
+
+`CONFIRMED` and `FAILED` are final. Every move goes through the private `moveTo(next, allowedFrom...)`, which throws `InvalidTransitionException` otherwise. An order therefore cannot be confirmed without a reservation and a payment reference. `OUTCOME_UNKNOWN` represents a timeout, matching the contract's `CHECKOUT_OUTCOME_UNKNOWN`. `Order.restore(...)` rebuilds a saved order with its stored status and is used only by the repository.
+
+### Model tests
+
+| Test class | Count | What it covers |
+| --- | --- | --- |
+| `CartTest` | 13 | Merging repeated books, kept order, quantity rules, update and remove, read-only items. Rejected calls leave the cart unchanged. |
+| `OrderTest` | 22 | Creation rules, price snapshot and totals, protected lines, ownership, every valid and invalid transition, final states, `restore`. |
+
+## Order: repositories and services (Adam/03)
+
+### Repository interfaces
+
+| Interface | Methods |
+| --- | --- |
+| `CartRepository` | `findByCustomer(customerId)` returns `Optional<Cart>`, `save(cart)` replaces the stored cart, `delete(customerId)`. |
+| `OrderRepository` | `nextId()`, `create(order)`, `updateStatus(order)`, `findById(orderId)` returning `Optional<Order>`, `findByCustomer(customerId)` and `findAll()`, both newest first. |
+
+Every cart method takes the customer ID, so no method can reach another customer's cart. `nextId()` exists because checkout needs the order ID before it calls Inventory, where reservations are keyed by order ID. `updateStatus()` is separate from `create()` because checkout saves its progress several times while the lines never change.
+
+### CartService
+
+`CartService` receives a `CartRepository` and a `CatalogClient` through its constructor.
+
+| Method | What it does |
+| --- | --- |
+| `getCart(customerId)` | Returns the saved cart or a new empty one. |
+| `addItem(customerId, bookId, quantity)` | Asks `CatalogClient.findBook()` whether the book exists, otherwise throws `BookNotFoundException`. Adds the line and saves. |
+| `updateQuantity(customerId, bookId, quantity)` | Changes the line and saves. |
+| `removeItem(customerId, bookId)` | Removes the line and saves. |
+
+`CatalogClient` returns `CatalogBook(bookId, title, priceInCentimes)`. Only the interface exists so far; the HTTP adapter comes later.
+
+### OrderQueryService
+
+`OrderQueryService` receives an `OrderRepository`. The caller is an `AuthenticatedUser(userId, admin)`.
+
+| Method | What it does |
+| --- | --- |
+| `history(user)` | The user's own orders, newest first. |
+| `findOrder(user, orderId)` | One order for its owner or an admin. Another customer's order gives `OrderNotFoundException`, the same as a missing one, so order IDs cannot be probed. |
+| `allOrders(user)` | Every order for admins. Others get `ForbiddenException`. |
+
+### Service tests
+
+| Test class | Count | Test doubles |
+| --- | --- | --- |
+| `CartServiceTest` | 10 | `InMemoryCartRepository` stores copies of carts, so a service that forgets `save()` fails its tests. `FakeCatalogClient` knows a fixed set of books. |
+| `OrderQueryServiceTest` | 10 | `InMemoryOrderRepository` hands out IDs from a counter and sorts newest first, like the database. |
+
+## Order: PostgreSQL persistence (Adam/03)
+
+### Schema
+
+[`order-service/src/main/resources/db/schema.sql`](../order-service/src/main/resources/db/schema.sql)
+
+| Table or object | Columns and rules |
+| --- | --- |
+| `carts` | `customer_id` primary key. |
+| `cart_items` | `customer_id` and `book_id` as primary key, `quantity > 0`, `position` for line order. Deleted with the cart (`ON DELETE CASCADE`). |
+| `order_id_seq` | Sequence that hands out order IDs. |
+| `orders` | `id`, `customer_id`, `status` limited to the five statuses, `payment_reference`, `failure_reason`. `CONFIRMED` requires a payment reference and `FAILED` requires a reason. Index on `(customer_id, id DESC)` for history. |
+| `order_lines` | `order_id` and `book_id` as primary key, non-blank `title`, `unit_price_in_centimes >= 0`, `quantity > 0`, `position`. |
+
+SQL returns rows in no fixed order, so `position` stores the order of lines explicitly.
+
+### Repositories
+
+| Class and method | What it does |
+| --- | --- |
+| `PostgreSqlCartRepository.findByCustomer()` | One `LEFT JOIN` query. No cart row gives an empty `Optional`; a cart with no lines gives an empty `Cart`. |
+| `PostgreSqlCartRepository.save()` | One transaction: insert the cart row if missing, lock it with `SELECT … FOR UPDATE`, delete the old lines, insert the new ones as a batch. The lock stops two saves for the same customer from mixing their lines. |
+| `PostgreSqlCartRepository.delete()` | Deletes the cart; its lines go with it. |
+| `PostgreSqlOrderRepository.nextId()` | `SELECT nextval('order_id_seq')`, unique even when checkouts run at the same time. |
+| `PostgreSqlOrderRepository.create()` | One transaction for the order row and its lines. A duplicate ID (SQL state `23505`) becomes `IllegalStateException`. |
+| `PostgreSqlOrderRepository.updateStatus()` | Saves status, payment reference and failure reason. Throws if the order does not exist. |
+| `findById()`, `findByCustomer()`, `findAll()` | Share `load()`, one join of `orders` and `order_lines`. `mapOrders()` groups the rows by order ID and calls `Order.restore()`. |
+
+Both classes take a `DataSource`, like Inventory, so tests and the application can supply their own.
+
+### Repository integration tests
+
+`OrderTestDatabase` starts PostgreSQL 18 in a Testcontainer with the schema, and before each test it empties the tables and restarts the sequence, so tests never depend on each other.
+
+| Test class | Tests |
+| --- | --- |
+| `PostgreSqlCartRepositoryIT` | `missingCartIsEmpty`, `saveAndFindKeepsItemsInOrder`, `saveReplacesPreviousItems`, `emptyCartIsKeptAndEmpty`, `deleteRemovesCart`, `customersHaveSeparateCarts` |
+| `PostgreSqlOrderRepositoryIT` | `nextIdIsUnique`, `createAndFindKeepsLinesAndSnapshot`, `unknownOrderIsEmpty`, `confirmedProgressSurvivesReload`, `failureReasonSurvivesReload`, `historyShowsOnlyOwnOrdersNewestFirst`, `findAllListsEveryOrderNewestFirst`, `sameOrderTwiceRejected`, `updatingUnknownOrderRejected` |
+
+## Inventory and Order: design patterns and SOLID
+
+### Design patterns and techniques
+
+- **Adapter.** `MySqlInventoryRepository`, `PostgreSqlCartRepository` and `PostgreSqlOrderRepository` translate repository operations into SQL and map rows back to domain objects.
+- **Data Transfer Objects.** The Inventory request and response records carry JSON at the HTTP boundary and keep it separate from the domain model.
+- **Controlled state transitions.** `Reservation` and `Order` change status only through methods that check the current status, so status is never assigned from outside.
+- **Immutable value objects.** `StockItem`, `StockRequest`, `CartItem` and `OrderLine` cannot change after construction.
+- **Composition root.** `InventoryApplication` is the only place that knows the storage is MySQL.
+- **Fakes as test doubles.** Inventory and Order tests use small in-memory implementations of the interfaces instead of Mockito.
+
+### SOLID principles
+
+| Principle | How Inventory and Order use it |
+| --- | --- |
+| Single Responsibility | Models hold rules, services coordinate, repositories handle SQL, handlers translate HTTP. Reading orders (`OrderQueryService`) is separate from editing carts (`CartService`) and from checkout. |
+| Open/Closed | A new storage backend means a new repository class; the services do not change. |
+| Liskov Substitution | The fakes and the SQL repositories honour the same contracts, for example newest-first history and `Optional.empty()` for a missing cart. |
+| Interface Segregation | `StockRepository` and `ReservationRepository` are separate. `CartRepository` and `OrderRepository` are separate. |
+| Dependency Inversion | Services receive interfaces through their constructors. Tests pass fakes; the application passes MySQL or PostgreSQL implementations. |
+
+## Progress overview
+
+| Area | Owner | State |
+| --- | --- | --- |
+| Inventory model, MySQL, HTTP API | Adam | Done, merged through pull request #1. 8 unit tests, 22 integration tests. |
+| Order cart and order models, repositories, `CartService`, `OrderQueryService`, PostgreSQL persistence | Adam | Done (Adam/03). 55 unit tests, 15 integration tests. |
+| Catalog models, PostgreSQL, read and admin HTTP API, shared errors | Youness | Done. 86 unit tests, 110 integration tests. |
+| Docker images and Compose for Catalog and Inventory | Youness | Done. |
+| Checkout (Inventory and Payment calls, failure handling) | Adam | Next (Adam/04). |
+| Order HTTP API and adapters, WireMock contracts | Adam | Planned (Adam/05). |
+| Auth, Gateway, JavaFX client, E2E | Team | Not started. |

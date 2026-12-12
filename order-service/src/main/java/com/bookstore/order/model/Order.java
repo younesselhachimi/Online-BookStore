@@ -35,6 +35,17 @@ public class Order {
         this.lines = List.copyOf(lines);
     }
 
+    public static Order restore(long id, long customerId, List<OrderLine> lines, OrderStatus status,
+                                String paymentReference, String failureReason) {
+        if (status == null)
+            throw new IllegalArgumentException("Status is required.");
+        Order order = new Order(id, customerId, lines);
+        order.status = status;
+        order.paymentReference = paymentReference;
+        order.failureReason = failureReason;
+        return order;
+    }
+
     public void markReserved() {
         moveTo(OrderStatus.RESERVED, OrderStatus.PENDING);
     }

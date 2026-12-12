@@ -193,6 +193,23 @@ class OrderTest {
     }
 
     @Test
+    void restoreRebuildsSavedState() {
+        Order order = Order.restore(5, 7, List.of(new OrderLine(42, "Dune", 1500, 1)),
+                OrderStatus.CONFIRMED, "pay-9", null);
+
+        assertEquals(5, order.getId());
+        assertEquals(OrderStatus.CONFIRMED, order.getStatus());
+        assertEquals("pay-9", order.getPaymentReference());
+        assertThrows(InvalidTransitionException.class, order::markReserved);
+    }
+
+    @Test
+    void restoreNeedsAStatus() {
+        assertThrows(IllegalArgumentException.class, () -> Order.restore(5, 7,
+                List.of(new OrderLine(42, "Dune", 1500, 1)), null, null, null));
+    }
+
+    @Test
     void failedOrderIsFinal() {
         Order order = newOrder();
         order.markFailed("OUT_OF_STOCK");
