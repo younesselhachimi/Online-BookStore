@@ -1,2 +1,2 @@
-/** Public Catalog routing with correlation IDs and shared HTTP errors. */
+/** Public Auth/Catalog routing and verified admin forwarding with correlation IDs. */
 package com.bookstore.gateway.routing;

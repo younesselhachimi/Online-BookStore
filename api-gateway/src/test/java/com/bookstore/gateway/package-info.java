@@ -1,2 +1,2 @@
-/** HTTP forwarding tests using a local Catalog stub. */
+/** Forwarding and authentication tests using local Catalog and Auth stubs. */
 package com.bookstore.gateway;
