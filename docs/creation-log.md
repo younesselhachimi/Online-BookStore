@@ -670,6 +670,81 @@ Both classes take a `DataSource`, like Inventory, so tests and the application c
 | `PostgreSqlCartRepositoryIT` | `missingCartIsEmpty`, `saveAndFindKeepsItemsInOrder`, `saveReplacesPreviousItems`, `emptyCartIsKeptAndEmpty`, `deleteRemovesCart`, `customersHaveSeparateCarts` |
 | `PostgreSqlOrderRepositoryIT` | `nextIdIsUnique`, `createAndFindKeepsLinesAndSnapshot`, `unknownOrderIsEmpty`, `confirmedProgressSurvivesReload`, `failureReasonSurvivesReload`, `historyShowsOnlyOwnOrdersNewestFirst`, `findAllListsEveryOrderNewestFirst`, `sameOrderTwiceRejected`, `updatingUnknownOrderRejected` |
 
+## Order: checkout (Adam/04)
+
+Checkout turns a customer's cart into an order: it reserves stock in Inventory, asks the simulated Payment service to charge, and confirms only when both succeed. It was built test first, in three commits.
+
+| Commit | Step | Result |
+| --- | --- | --- |
+| `388249f` | Red: client interfaces, fakes, 9 tests, `checkout()` only throws `UnsupportedOperationException` | 9 tests: 3 failures, 6 errors |
+| `57ce8c3` | Green: `CheckoutService` implemented | 9 of 9 pass, order-service 64 of 64 |
+| `26068dc` | Uncertain failures (task 48): 8 new tests written first, then the code | Red: 5 of 8 failed (3 already passed). Green: 17 of 17, order-service 73 of 73 |
+
+### Remote service interfaces
+
+| Type | Content |
+| --- | --- |
+| `InventoryClient` | `reserve(orderId, lines)` returns a `ReservationStatus`; `confirm(orderId)`; `release(orderId)`. |
+| `ReservationStatus` | `RESERVED`, `OUT_OF_STOCK`, `UNKNOWN`. |
+| `PaymentClient` | `pay(orderId, amountInCentimes)` returns a `PaymentResult`. |
+| `PaymentResult` | Record of `PaymentStatus` (`APPROVED`, `REFUSED`, `UNKNOWN`) and a reference. An approved payment must have a reference. Factories `approved(ref)`, `refused()`, `unknown()`. |
+
+Every outcome has three values: success, refused and unknown. A timeout is reported as unknown, never as refused, because the remote side may have done the work.
+
+The order ID is the key for every remote call. Inventory accepts one reservation per order ID, and Payment must return the same result when the same order ID is paid again, so a retry never reserves or charges twice.
+
+### CheckoutService
+
+`CheckoutService` receives `CartRepository`, `OrderRepository`, `CatalogClient`, `InventoryClient` and `PaymentClient` through its constructor. `checkout(customerId)` returns the `Order` with its final status.
+
+| Step | What happens |
+| --- | --- |
+| 1 | Missing or empty cart gives `EmptyCartException`. |
+| 2 | A customer with a PENDING, RESERVED or OUTCOME_UNKNOWN order gets `CheckoutInProgressException`. |
+| 3 | `priceLines()` builds the lines with Catalog's titles and prices, not values from the client. An unknown book gives `BookNotFoundException`. |
+| 4 | The order gets its ID from `nextId()` and is saved as PENDING. |
+| 5 | `reserve()`: OUT_OF_STOCK makes the order FAILED, UNKNOWN makes it OUTCOME_UNKNOWN, RESERVED is saved. |
+| 6 | `pay()`: REFUSED releases the stock and makes the order FAILED. UNKNOWN makes it OUTCOME_UNKNOWN, with no release and no second attempt. |
+| 7 | APPROVED: Inventory confirms the stock, the order becomes CONFIRMED with the payment reference, and the cart is deleted. |
+
+Every status change is saved at once with `updateStatus()`, so the database always shows how far a checkout got. The helpers `fail()` and `markUnknown()` change and save the status together, so no step can forget the save.
+
+### Uncertain failures (task 48)
+
+Client adapters throw `ServiceUnavailableException` when a service cannot be reached or does not answer in time. `CheckoutService` catches only this exception, so real bugs still surface.
+
+| Situation | Result |
+| --- | --- |
+| Catalog unavailable while pricing | The exception propagates; no order, no reservation. |
+| Inventory unavailable during reserve | OUTCOME_UNKNOWN; payment is never called. |
+| Payment unavailable or timed out | OUTCOME_UNKNOWN; payment is not repeated, stock is not released. |
+| Payment approved but Inventory confirm fails | OUTCOME_UNKNOWN; the cart is kept. |
+| Payment refused and release fails | FAILED with "Payment refused. Stock release pending." |
+| Order status cannot be saved | The exception propagates and checkout stops before payment. |
+| Customer already has an unfinished order | `CheckoutInProgressException`, which prevents a second charge. |
+
+`Order.isUnresolved()` is true for PENDING, RESERVED and OUTCOME_UNKNOWN. The full rules are in [`design-decisions.md`](design-decisions.md) under "Checkout failure rules". Resolving OUTCOME_UNKNOWN orders, for example by asking Payment again with the same order ID, is left to a later recovery step.
+
+### Checkout tests
+
+`CheckoutServiceTest` has 17 tests. `OrderTest` gained `unresolvedUntilConfirmedOrFailed`.
+
+| Group | Tests |
+| --- | --- |
+| Cart and prices | `emptyCartIsRejected`, `missingCartIsRejected`, `unknownBookIsRejected`, `usesCatalogPrices` |
+| Main outcomes | `shortageSkipsPayment`, `refusedPaymentReleasesStock`, `successConfirmsAndClearsCart`, `unknownReservationIsNotSuccess`, `paymentTimeoutDoesNotReportSuccess` |
+| Uncertain failures | `catalogDownCreatesNoOrder`, `inventoryDownDuringReserveIsUnknown`, `paymentDownIsUnknownAndNotRetried`, `confirmFailureAfterPaymentIsUnknown`, `releaseFailureStillReportsRefusal`, `saveFailureAfterReserveStopsBeforePayment` |
+| Repeated checkout | `unresolvedOrderBlocksNewCheckout`, `failedOrderAllowsNewCheckout` |
+
+| Test double | Role |
+| --- | --- |
+| `FakeInventoryClient` | Returns the chosen `ReservationStatus` and records reserved, confirmed and released order IDs. Switches `reserveDown`, `confirmDown`, `releaseDown` simulate an outage. |
+| `FakePaymentClient` | Returns the chosen `PaymentResult`, counts `calls` and keeps `lastAmount`. Switch `down` simulates an outage. |
+| `FakeCatalogClient` | Gained a `down` switch. |
+| `InMemoryOrderRepository` | Now stores copies through `Order.restore()`, like the database, so a checkout that forgets `updateStatus()` fails its tests. |
+
+The payment and inventory fakes are spies: they record how they were called, so tests can check that payment never happens after a stock refusal and is never repeated after a timeout.
+
 ## Inventory and Order: design patterns and SOLID
 
 ### Design patterns and techniques
@@ -679,7 +754,10 @@ Both classes take a `DataSource`, like Inventory, so tests and the application c
 - **Controlled state transitions.** `Reservation` and `Order` change status only through methods that check the current status, so status is never assigned from outside.
 - **Immutable value objects.** `StockItem`, `StockRequest`, `CartItem` and `OrderLine` cannot change after construction.
 - **Composition root.** `InventoryApplication` is the only place that knows the storage is MySQL.
-- **Fakes as test doubles.** Inventory and Order tests use small in-memory implementations of the interfaces instead of Mockito.
+- **Fakes as test doubles.** Inventory and Order tests use small in-memory implementations of the interfaces instead of Mockito. The checkout fakes also act as spies that record their calls.
+- **Facade.** `CheckoutService` offers one `checkout()` operation that hides the sequence of Catalog, Inventory, Payment and repository calls.
+- **Idempotency key.** The order ID identifies every remote call, so a retry cannot reserve or charge twice.
+- **Test-driven development.** Checkout tests were written and seen failing before the code, recorded in separate Red and Green commits.
 
 ### SOLID principles
 
@@ -696,11 +774,12 @@ Both classes take a `DataSource`, like Inventory, so tests and the application c
 | Area | Owner | State |
 | --- | --- | --- |
 | Inventory model, MySQL, HTTP API | Adam | Done, merged through pull request #1. 8 unit tests, 22 integration tests. |
-| Order cart and order models, repositories, `CartService`, `OrderQueryService`, PostgreSQL persistence | Adam | Done (Adam/03). 55 unit tests, 15 integration tests. |
+| Order cart and order models, repositories, `CartService`, `OrderQueryService`, PostgreSQL persistence | Adam | Done (Adam/03). |
+| Checkout: client interfaces, `CheckoutService`, uncertain failures | Adam | Done (Adam/04), test first. Order now has 73 unit tests and 15 integration tests. |
 | Catalog models, PostgreSQL, read and admin HTTP API, shared errors | Youness | Done. 86 unit tests, 110 integration tests. |
 | Docker images and Compose for Catalog and Inventory | Youness | Done. |
-| Checkout (Inventory and Payment calls, failure handling) | Adam | Next (Adam/04). |
-| Order HTTP API and adapters, WireMock contracts | Adam | Planned (Adam/05). |
+| Gateway public Catalog routing | Youness | Started. |
+| Order HTTP API, HTTP clients for Catalog, Inventory and Payment, WireMock contracts | Adam | Next (Adam/05). |
 | Auth, JavaFX client, E2E | Team | Not started. |
 ### Gateway: public Catalog routing and Facade role
 
