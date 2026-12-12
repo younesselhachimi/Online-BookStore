@@ -23,19 +23,25 @@ class InMemoryOrderRepository implements OrderRepository {
     public void create(Order order) {
         if (orders.containsKey(order.getId()))
             throw new IllegalStateException("Order " + order.getId() + " already exists.");
-        orders.put(order.getId(), order);
+        orders.put(order.getId(), copy(order));
     }
 
     @Override
     public void updateStatus(Order order) {
         if (!orders.containsKey(order.getId()))
             throw new IllegalStateException("Order " + order.getId() + " does not exist.");
-        orders.put(order.getId(), order);
+        orders.put(order.getId(), copy(order));
     }
 
     @Override
     public Optional<Order> findById(long orderId) {
-        return Optional.ofNullable(orders.get(orderId));
+        Order order = orders.get(orderId);
+        return order == null ? Optional.empty() : Optional.of(copy(order));
+    }
+
+    private static Order copy(Order order) {
+        return Order.restore(order.getId(), order.getCustomerId(), order.getLines(), order.getStatus(),
+                order.getPaymentReference(), order.getFailureReason());
     }
 
     @Override

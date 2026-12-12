@@ -6,8 +6,8 @@ All tasks are pending. Package folders and Maven modules are not evidence of com
 
 - [ ] Gateway: routing, token checks, correlation IDs.
 - [ ] Auth: registration, login, PBKDF2 password hashing, token issuing; PostgreSQL.
-- [ ] Catalog: books, authors, categories, search; PostgreSQL.
-- [ ] Inventory: stock levels and reservations; MySQL.
+- [x] Catalog: books, authors, categories, search; PostgreSQL.
+- [x] Inventory: stock levels and reservations; MySQL.
 - [ ] Order: carts and orders; PostgreSQL; synchronous Inventory and simulated Payment calls.
 - [ ] Keep services and their databases separate.
 
