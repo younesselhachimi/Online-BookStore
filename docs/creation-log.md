@@ -14,7 +14,7 @@
 
 We use `commit()` and `rollback()` in **`PostgresAuthorRepository.resolveAuthor()`**. Both the first author creation request and the **“Create a different person”** confirmation call this method. [PostgresAuthorRepository.java, line 109](../catalog-service/src/main/java/com/bookstore/catalog/repository/postgres/PostgresAuthorRepository.java#L109)
 
-| Line | Code | Why you use it |
+| Line | Code | Why we use it |
 | --- | --- | --- |
 | 116 | `setTransactionIsolation(READ_COMMITTED)` | Makes the lookup see committed data. |
 | 120 | `setAutoCommit(false)` | Keeps the author lookup, book check, and possible insert in one transaction. |
@@ -365,12 +365,157 @@ are Compose service names; they do not point to your local PostgreSQL database.
 Schema scripts initialize empty volumes once; later structure changes need
 migrations. Testcontainers remains independent of these Compose databases.
 
-Catalog and Inventory currently have startup applications. Auth, Gateway and
-Order do not yet have runnable entry points, so their Dockerfiles and Compose
-services are deferred until those applications exist. JavaFX stays outside Docker.
+Catalog and Inventory currently run in Compose. Gateway now has a local startup
+application; its Dockerfile and Compose service are a separate step. Auth and
+Order still need runnable entry points. JavaFX stays outside Docker.
 
 Verified both image builds and all four container health checks in a separate
 temporary Compose project. Catalog create/read/search and Inventory stock
 write/read succeeded. Stopping PostgreSQL produced correlated 503 responses.
 Records in both databases survived `down` followed by `up`. The temporary test
 containers and volumes were removed afterward.
+
+### Gateway: public Catalog routing and Facade role
+
+The API Gateway now forwards public Catalog requests through one entry point.
+The planned Facade role will extend to the remaining backend services. JavaFX
+will call Gateway instead of keeping separate service addresses.
+
+```text
+JavaFX -> Gateway -> Catalog / Auth / Inventory / Order
+```
+
+The big idea is to give the client one entrance to BookStore. For book requests,
+the implemented backend flow is:
+
+```text
+Client -> Gateway -> Catalog -> PostgreSQL
+```
+
+| Part | Responsibility |
+|---|---|
+| `GatewayApplication` | Starts the Gateway and supplies its configuration and dependencies. |
+| `GatewayHandler` | Recognizes public Catalog requests, forwards them and returns Catalog's response. |
+| Catalog | Keeps responsibility for book searches, business rules and database access. |
+| Gateway tests | Check that paths, filters, responses, errors and correlation IDs pass through correctly. |
+
+| Concept | How it applies |
+|---|---|
+| Facade | Simplifies access to the backend system and hides individual service addresses from the client. |
+| API Gateway | Describes the architectural component that routes HTTP requests to the appropriate service. |
+| Proxy behavior | Forwards a request to a backend service and returns its response to the caller. |
+
+For example, the client sends `GET /books?title=Java` to Gateway, which forwards
+the path, raw query parameters and correlation ID to Catalog. Catalog performs
+the search through its service and repository. Gateway returns Catalog's status,
+body and supported headers, including `Retry-After`. It generates a shared JSON
+503 error if Catalog cannot be reached. It does not access Catalog's database.
+
+The public routes are `GET /books`, `GET /books/{id}`, `GET /authors` and
+`GET /categories`. Gateway's own `GET /health` returns 200 without calling
+Catalog. Admin and internal routes are unavailable through this version.
+Authentication and role checks will be connected when Auth is ready. Gateway
+can combine a Facade role with proxy behavior; its name alone does not prove a
+design pattern.
+
+The 17 HTTP tests passed with a local Catalog stub, without Docker or PostgreSQL.
+They check query forwarding, JSON fields, exact body preservation, upstream
+400/404/503 errors, `Retry-After`, connection failures and correlation IDs.
+Run `mvn -pl api-gateway -am test`, then start Catalog and run
+`GatewayApplication.main()`. Defaults are `CATALOG_URL=http://localhost:8081`
+and `GATEWAY_PORT=8080`.
+
+### Gateway files and methods
+
+Gateway receives the client's request, forwards it to Catalog and returns
+Catalog's response. Catalog keeps all book and database logic.
+
+#### 1. api-gateway/pom.xml
+
+This file tells Maven what Gateway needs. It contains configuration rather than
+Java methods.
+
+| Part | Big idea |
+|---|---|
+| Parent POM | Inherits shared BookStore configuration, including Java 17. |
+| Gson dependency | Converts Gateway-generated error objects into JSON. |
+| JUnit dependency | Provides testing tools; test scope keeps them out of production dependencies. |
+| Surefire plugin | Runs Gateway tests during `mvn test`. |
+
+Gateway does not need a PostgreSQL driver because Catalog owns database access.
+
+#### 2. GatewayApplication.java
+
+This class prepares and starts Gateway.
+
+| Method | Big idea |
+|---|---|
+| `main(String[] args)` | Reads Catalog's address and Gateway's port from environment variables, starts Gateway and prints its listening port. |
+| `start(URI catalog, int port)` | Creates the HTTP client, Gson, handler and HTTP server. Registers the handler, starts the server and returns it. |
+
+`main()` starts the real application using configuration. Tests call `start()`
+with a Catalog stub address and port `0`, which selects an available port.
+
+```java
+new GatewayHandler(catalog, client, new Gson());
+```
+
+This is constructor dependency injection: the handler receives Catalog's address,
+the HTTP client and Gson instead of constructing those dependencies itself.
+
+#### 3. GatewayHandler.java
+
+This class processes incoming HTTP requests and communicates with Catalog.
+
+| Constructor or method | Big idea |
+|---|---|
+| `GatewayHandler(catalog, client, gson)` | Validates Catalog's address and stores the dependencies needed for forwarding. |
+| `handle(HttpExchange exchange)` | Manages the correlation ID, route recognition, method checking, health response, forwarding and closing the exchange. |
+| `forward(exchange, id)` | Sends the path and raw query to Catalog, then returns its status, body and supported response headers to the client. |
+| `unavailable(exchange, id, exception)` | Logs a failed call to Catalog with its correlation ID and returns `503 SERVICE_UNAVAILABLE`. |
+| `sendError(exchange, status, code, message, id)` | Builds and sends a Gateway-generated JSON error. |
+| Nested `ErrorResponse` record | Holds `code`, `message` and `correlationId` before Gson converts the error into JSON. |
+
+The handler follows this decision flow:
+
+```text
+Request arrives
+    -> Preserve or generate correlation ID
+    -> Unknown route: 404
+    -> Wrong method on a recognized route: 405
+    -> GET /health: 200
+    -> Otherwise forward to Catalog and return its response
+```
+
+For example, `GET /books?authorId=abc` reaches Catalog. Catalog validates the
+filter and returns 400; Gateway passes that response back. Gateway does not
+duplicate Catalog's input validation or business rules.
+
+#### 4. GatewayHandlerTest.java
+
+This class checks forwarding and failure handling through real HTTP calls to a
+controlled Catalog stub. The stub does not connect to PostgreSQL.
+
+```text
+Test client -> Real Gateway -> Small Catalog stub
+```
+
+| Method | Big idea |
+|---|---|
+| `startServers()` | Starts the Catalog stub and Gateway before each test invocation, using available ports. |
+| `stopServers()` | Stops both servers afterward so tests leave no running servers. |
+| `forwardsRoutesQueriesAndCorrelation(path)` | Checks the four read routes, encoded filters, JSON content type and correlation ID. |
+| `forwardsTheExactBodyIncludingFormattingAndAccents()` | Checks that Gateway preserves a fixed JSON response, including formatting and accented characters. |
+| `preservesCatalogErrorsAndRetryAfter(path, status, code)` | Checks Catalog-generated 400, 404 and 503 responses, including the `Retry-After` header. |
+| `rejectsUnsupportedRequests(method, path, status, code)` | Checks unknown routes, unavailable admin/internal routes and unsupported methods. |
+| `createsAndForwardsCorrelationWhenNeeded(supplied)` | Checks that a missing or invalid correlation ID becomes a UUID that also reaches Catalog. |
+| `generates503WhenCatalogCannotBeReached()` | Stops the stub and checks that Gateway generates its own 503 error. |
+| `checksGatewayHealth()` | Checks that Gateway's health endpoint returns 200 with an empty body. |
+| `replyAsCatalog(exchange)` | Makes the stub return controlled success and error responses. |
+| `request(method, path, id)` | Sends a test request to Gateway and checks the supplied correlation ID in the response header. |
+| `assertError(response, status, code)` | Reuses checks for the error status, code, correlation ID and three-field JSON structure. |
+
+Parameterized methods run with several inputs, giving 17 test cases without
+17 separate test methods. These are HTTP component/integration tests; their
+`*Test` filename makes Surefire run them during `mvn test`. Docker and a database
+are not required for these checks.

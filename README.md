@@ -94,8 +94,9 @@ mvn -pl catalog-service -am verify
 
 The lab's layout is used for each runnable service: its `Dockerfile` and
 `.dockerignore` sit beside its `pom.xml`. Root `compose.yaml` connects Catalog to
-PostgreSQL and Inventory to MySQL. Auth, Gateway and Order can be added when their
-startup applications exist. JavaFX runs on your computer.
+PostgreSQL and Inventory to MySQL. Gateway currently runs locally; adding it to
+Compose is a separate step. Auth and Order still need startup applications.
+JavaFX runs on your computer.
 
 Start Docker Desktop. From the repository root, build the Java packages first:
 
