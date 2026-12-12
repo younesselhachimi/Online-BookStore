@@ -1,2 +1,2 @@
-/** Automated tests belong here. No tests implemented yet. */
+/** HTTP forwarding tests using a local Catalog stub. */
 package com.bookstore.gateway;
