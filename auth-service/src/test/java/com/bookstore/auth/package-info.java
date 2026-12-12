@@ -1,2 +1,2 @@
-/** Tests for Auth models, password hashing, registration, login and tokens. */
+/** Auth unit tests and PostgreSQL repository/HTTP integration tests. */
 package com.bookstore.auth;
