@@ -218,4 +218,22 @@ class OrderTest {
         assertThrows(InvalidTransitionException.class, () -> order.markConfirmed("pay-123"));
         assertEquals(OrderStatus.FAILED, order.getStatus());
     }
+
+    @Test
+    void unresolvedUntilConfirmedOrFailed() {
+        assertTrue(newOrder().isUnresolved());
+        assertTrue(reservedOrder().isUnresolved());
+
+        Order unknown = reservedOrder();
+        unknown.markOutcomeUnknown();
+        assertTrue(unknown.isUnresolved());
+
+        Order confirmed = reservedOrder();
+        confirmed.markConfirmed("pay-123");
+        assertFalse(confirmed.isUnresolved());
+
+        Order failed = newOrder();
+        failed.markFailed("Not enough stock.");
+        assertFalse(failed.isUnresolved());
+    }
 }

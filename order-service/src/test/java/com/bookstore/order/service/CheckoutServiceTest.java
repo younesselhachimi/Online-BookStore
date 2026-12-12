@@ -11,7 +11,9 @@ import org.junit.jupiter.api.Test;
 import com.bookstore.order.client.PaymentResult;
 import com.bookstore.order.client.ReservationStatus;
 import com.bookstore.order.exception.BookNotFoundException;
+import com.bookstore.order.exception.CheckoutInProgressException;
 import com.bookstore.order.exception.EmptyCartException;
+import com.bookstore.order.exception.ServiceUnavailableException;
 import com.bookstore.order.model.Cart;
 import com.bookstore.order.model.Order;
 import com.bookstore.order.model.OrderLine;
@@ -22,6 +24,7 @@ class CheckoutServiceTest {
 
     private InMemoryCartRepository carts;
     private InMemoryOrderRepository orders;
+    private FakeCatalogClient catalog;
     private FakeInventoryClient inventory;
     private FakePaymentClient payment;
     private CheckoutService service;
@@ -30,7 +33,7 @@ class CheckoutServiceTest {
     void setUp() {
         carts = new InMemoryCartRepository();
         orders = new InMemoryOrderRepository();
-        FakeCatalogClient catalog = new FakeCatalogClient();
+        catalog = new FakeCatalogClient();
         catalog.addBook(42, "Dune", 1500);
         catalog.addBook(43, "Emma", 900);
         inventory = new FakeInventoryClient();
@@ -162,5 +165,107 @@ class CheckoutServiceTest {
         assertTrue(inventory.released.isEmpty());
         assertTrue(inventory.confirmed.isEmpty());
         assertTrue(carts.findByCustomer(CUSTOMER).isPresent());
+    }
+
+    @Test
+    void catalogDownCreatesNoOrder() {
+        fillCart();
+        catalog.down = true;
+
+        assertThrows(ServiceUnavailableException.class, () -> service.checkout(CUSTOMER));
+        assertTrue(orders.findAll().isEmpty());
+        assertTrue(inventory.reserved.isEmpty());
+    }
+
+    @Test
+    void inventoryDownDuringReserveIsUnknown() {
+        fillCart();
+        inventory.reserveDown = true;
+
+        Order order = service.checkout(CUSTOMER);
+
+        assertEquals(OrderStatus.OUTCOME_UNKNOWN, savedStatus(order));
+        assertEquals(0, payment.calls);
+    }
+
+    @Test
+    void paymentDownIsUnknownAndNotRetried() {
+        fillCart();
+        payment.down = true;
+
+        Order order = service.checkout(CUSTOMER);
+
+        assertEquals(OrderStatus.OUTCOME_UNKNOWN, savedStatus(order));
+        assertEquals(1, payment.calls);
+        assertTrue(inventory.released.isEmpty());
+        assertTrue(inventory.confirmed.isEmpty());
+    }
+
+    @Test
+    void confirmFailureAfterPaymentIsUnknown() {
+        fillCart();
+        inventory.confirmDown = true;
+
+        Order order = service.checkout(CUSTOMER);
+
+        assertEquals(OrderStatus.OUTCOME_UNKNOWN, savedStatus(order));
+        assertEquals(1, payment.calls);
+        assertTrue(inventory.released.isEmpty());
+        assertTrue(carts.findByCustomer(CUSTOMER).isPresent());
+    }
+
+    @Test
+    void releaseFailureStillReportsRefusal() {
+        fillCart();
+        payment.nextResult = PaymentResult.refused();
+        inventory.releaseDown = true;
+
+        Order order = service.checkout(CUSTOMER);
+
+        assertEquals(OrderStatus.FAILED, savedStatus(order));
+        assertTrue(order.getFailureReason().contains("release pending"));
+    }
+
+    @Test
+    void saveFailureAfterReserveStopsBeforePayment() {
+        InMemoryOrderRepository brokenOrders = new InMemoryOrderRepository() {
+            @Override
+            public void updateStatus(Order order) {
+                throw new IllegalStateException("Database is unavailable.");
+            }
+        };
+        service = new CheckoutService(carts, brokenOrders, catalog, inventory, payment);
+        fillCart();
+
+        assertThrows(IllegalStateException.class, () -> service.checkout(CUSTOMER));
+        assertEquals(1, inventory.reserved.size());
+        assertEquals(0, payment.calls);
+        assertEquals(OrderStatus.PENDING, brokenOrders.findById(1).orElseThrow().getStatus());
+    }
+
+    @Test
+    void unresolvedOrderBlocksNewCheckout() {
+        fillCart();
+        inventory.nextStatus = ReservationStatus.UNKNOWN;
+        service.checkout(CUSTOMER);
+        inventory.nextStatus = ReservationStatus.RESERVED;
+
+        assertThrows(CheckoutInProgressException.class, () -> service.checkout(CUSTOMER));
+        assertEquals(1, inventory.reserved.size());
+        assertEquals(0, payment.calls);
+        assertEquals(1, orders.findAll().size());
+    }
+
+    @Test
+    void failedOrderAllowsNewCheckout() {
+        fillCart();
+        inventory.nextStatus = ReservationStatus.OUT_OF_STOCK;
+        service.checkout(CUSTOMER);
+        inventory.nextStatus = ReservationStatus.RESERVED;
+
+        Order second = service.checkout(CUSTOMER);
+
+        assertEquals(OrderStatus.CONFIRMED, savedStatus(second));
+        assertEquals(2, orders.findAll().size());
     }
 }

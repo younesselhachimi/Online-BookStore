@@ -89,6 +89,11 @@ public class Order {
         return this.customerId == customerId;
     }
 
+    public boolean isUnresolved() {
+        return status == OrderStatus.PENDING || status == OrderStatus.RESERVED
+                || status == OrderStatus.OUTCOME_UNKNOWN;
+    }
+
     public long getId() { return id; }
     public long getCustomerId() { return customerId; }
     public List<OrderLine> getLines() { return lines; }

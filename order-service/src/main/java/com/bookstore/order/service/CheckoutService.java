@@ -11,7 +11,9 @@ import com.bookstore.order.client.PaymentResult;
 import com.bookstore.order.client.PaymentStatus;
 import com.bookstore.order.client.ReservationStatus;
 import com.bookstore.order.exception.BookNotFoundException;
+import com.bookstore.order.exception.CheckoutInProgressException;
 import com.bookstore.order.exception.EmptyCartException;
+import com.bookstore.order.exception.ServiceUnavailableException;
 import com.bookstore.order.model.Cart;
 import com.bookstore.order.model.CartItem;
 import com.bookstore.order.model.Order;
@@ -39,11 +41,12 @@ public class CheckoutService {
         Cart cart = carts.findByCustomer(customerId)
                 .filter(found -> !found.isEmpty())
                 .orElseThrow(() -> new EmptyCartException("The cart of customer " + customerId + " is empty."));
+        rejectIfUnresolved(customerId);
 
         Order order = new Order(orders.nextId(), customerId, priceLines(cart));
         orders.create(order);
 
-        ReservationStatus reservation = inventory.reserve(order.getId(), order.getLines());
+        ReservationStatus reservation = reserve(order);
         if (reservation == ReservationStatus.OUT_OF_STOCK)
             return fail(order, "Not enough stock.");
         if (reservation == ReservationStatus.UNKNOWN)
@@ -52,19 +55,52 @@ public class CheckoutService {
         order.markReserved();
         orders.updateStatus(order);
 
-        PaymentResult result = payment.pay(order.getId(), order.totalInCentimes());
-        if (result.status() == PaymentStatus.REFUSED) {
-            inventory.release(order.getId());
-            return fail(order, "Payment refused.");
-        }
+        PaymentResult result = pay(order);
+        if (result.status() == PaymentStatus.REFUSED)
+            return fail(order, releaseStock(order));
         if (result.status() == PaymentStatus.UNKNOWN)
             return markUnknown(order);
 
-        inventory.confirm(order.getId());
+        try {
+            inventory.confirm(order.getId());
+        } catch (ServiceUnavailableException e) {
+            return markUnknown(order);
+        }
         order.markConfirmed(result.reference());
         orders.updateStatus(order);
         carts.delete(customerId);
         return order;
+    }
+
+    private void rejectIfUnresolved(long customerId) {
+        for (Order existing : orders.findByCustomer(customerId))
+            if (existing.isUnresolved())
+                throw new CheckoutInProgressException("Order " + existing.getId() + " is not finished yet.");
+    }
+
+    private ReservationStatus reserve(Order order) {
+        try {
+            return inventory.reserve(order.getId(), order.getLines());
+        } catch (ServiceUnavailableException e) {
+            return ReservationStatus.UNKNOWN;
+        }
+    }
+
+    private PaymentResult pay(Order order) {
+        try {
+            return payment.pay(order.getId(), order.totalInCentimes());
+        } catch (ServiceUnavailableException e) {
+            return PaymentResult.unknown();
+        }
+    }
+
+    private String releaseStock(Order order) {
+        try {
+            inventory.release(order.getId());
+            return "Payment refused.";
+        } catch (ServiceUnavailableException e) {
+            return "Payment refused. Stock release pending.";
+        }
     }
 
     private List<OrderLine> priceLines(Cart cart) {
