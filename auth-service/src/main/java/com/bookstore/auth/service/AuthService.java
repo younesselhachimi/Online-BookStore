@@ -51,8 +51,7 @@ public final class AuthService {
         if (user == null || !passwords.verify(password, user.passwordHash())) {
             throw new AuthenticationException(INVALID_CREDENTIALS);
         }
-        String rawToken = tokens.issueToken(user.id());
-        return new SessionResult(rawToken, user.id(), user.role());
+        return tokens.issueSession(user.id());
     }
 
     private static String validatedEmail(String email) {

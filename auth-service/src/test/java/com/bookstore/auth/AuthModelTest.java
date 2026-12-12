@@ -21,7 +21,7 @@ class AuthModelTest {
         User user = new User(1, "  CUSTOMER@Example.com  ", hash, Role.CUSTOMER);
         assertEquals("customer@example.com", user.email());
         assertFalse(user.toString().contains(hash.hash()));
-        assertFalse(new SessionResult("raw-token", 1, Role.CUSTOMER)
+        assertFalse(new SessionResult("raw-token", 1, Role.CUSTOMER, "refresh-token", Instant.EPOCH, Instant.EPOCH)
                 .toString().contains("raw-token"));
     }
 
@@ -41,7 +41,7 @@ class AuthModelTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new Session("token-hash", id, Instant.EPOCH));
         assertThrows(IllegalArgumentException.class,
-                () -> new SessionResult("raw-token", id, Role.CUSTOMER));
+                () -> new SessionResult("raw-token", id, Role.CUSTOMER, "refresh-token", Instant.EPOCH, Instant.EPOCH));
     }
 
     @Test
