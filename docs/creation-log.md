@@ -241,7 +241,7 @@ List and detail responses use the same mapping. This gives clients a defined res
 | `parseFilters(rawQuery)` | Decodes parameters into a map. Accepts `title`, `authorId`, and `categoryId`. Rejects unknown or repeated parameters and NUL characters. |
 | `optionalId(value, field)` | Returns `null` when a numeric filter is omitted. Otherwise calls `positiveId()`. |
 | `positiveId(value, field)` | Converts a value to `long` and requires it to be greater than zero. Rejects empty, invalid, and out-of-range values. |
-| `sendError(exchange, status, message)` | Builds the common JSON error body using the `message` field. |
+| `sendError(exchange, status, message)` | Returns `code`, `message`, and `correlationId` using the shared error helper. |
 | `sendJson(exchange, status, response)` | Converts the response to JSON, encodes it as UTF-8, sends the status and content type, and writes the bytes. Uses the byte count for the response length. |
 
 For example, `GET /books?title=clean%20code&authorId=27` becomes this service call after decoding and validation.
@@ -255,23 +255,122 @@ The missing category filter becomes `null`. The repository applies all supplied 
 | Situation | Response |
 | --- | --- |
 | PostgreSQL connection succeeds during `/health` | `200` with no body |
-| PostgreSQL connection fails during `/health` | `503` with no body |
+| PostgreSQL connection fails during `/health` | `503 SERVICE_UNAVAILABLE` with the common JSON error body |
 | Successful book list or search | `200` with a JSON array, including `[]` for no results |
 | Existing book ID | `200` with one JSON object |
 | Invalid filter or book ID | `400` with an error message |
 | Unknown book or unsupported path, including `/books/` and `/bookshelf` | `404` |
 | Unsupported method on a recognized route | `405` with `Allow: GET` |
-| Unexpected book-query failure | `500` with a generic message. The exception is logged on the server. |
+| Database query failure | `503 SERVICE_UNAVAILABLE` with a generic message. The exception and correlation ID are logged on the server. |
+| Unexpected application failure | `500 INTERNAL_ERROR` with a generic message. |
 
-### CatalogApiTest.java
+### CatalogApiIT.java
 
-The tests start a real HTTP server on an available port and use the dedicated test database. Each test stops its server afterward.
+The tests start a real HTTP server on an available port and use PostgreSQL inside a disposable Testcontainer. Each test stops its server afterward.
 
 - `returnsTheExpectedStatus()` uses parameterized cases for routes, invalid IDs, repeated and unknown filters, NUL input, and unsupported methods.
 - `listsFiltersAndReadsBooksWithUtf8AndAnAbsentCover()` inserts a book and checks list and detail responses, filters, accented text, and a null cover.
-- `reportsDatabaseFailuresWithoutExposingTheirDetails()` uses Mockito to make `getConnection()` throw an exception. It checks that `/health` returns `503` and `/books` returns a generic `500`.
+- `reportsDatabaseFailuresWithoutExposingTheirDetails()` uses Mockito to make `getConnection()` throw an exception. It checks that `/health` and `/books` return `503 SERVICE_UNAVAILABLE` without exposing database details.
 - `request()` sends an HTTP request, checks the status and response headers, and reads the UTF-8 response body.
 
 ### api/package-info.java
 
 This file documents the API package. The handlers and response classes provide the runtime behavior.
+
+### Shared errors and correlation IDs
+
+| File or method | What it does |
+|---|---|
+| `ErrorResponse` | Defines the common JSON fields `code`, `message`, and `correlationId`. |
+| `CatalogErrors.beginRequest(exchange)` | Preserves an acceptable incoming `X-Correlation-Id`, or generates a UUID. Sets the response header for successful and failed requests. IDs allow 1 to 128 letters, digits, dots, underscores, or hyphens. |
+| `CatalogErrors.send(...)` | Sends the common error body as UTF-8 JSON. Missing books use `BOOK_NOT_FOUND`; unknown routes use `ROUTE_NOT_FOUND`. |
+| `CatalogErrors.failure(...)` | Finds SQL exceptions in the cause chain and returns `503 SERVICE_UNAVAILABLE`. Other unexpected failures return `500 INTERNAL_ERROR`. Client messages omit internal exception details. |
+| `CatalogErrors.log(...)` | Logs the correlation ID and exception so a request can be traced. |
+| `CatalogApplication` | Registers the existing handlers and a fallback handler so unknown routes also receive JSON errors and a correlation ID. |
+
+The read, lookup and admin handlers use the same helper. A successful `/health` still
+has an empty body; a failed `/health` returns the common JSON error with status 503.
+Catalog currently makes no downstream HTTP calls. Future clients must forward the
+same ID. Correlation IDs identify requests; they do not authenticate users.
+
+### Unit and database integration tests
+
+| Test or configuration | What it does |
+|---|---|
+| `CatalogErrorsTest` | Tests shared errors, correlation IDs, health and SQL failures over HTTP using Mockito, without a database. |
+| `CatalogTestDatabase` | Base class with a JUnit-managed PostgreSQL Testcontainer. Applies the schema when the container starts and clears only its tables before each test. Connection details come from the container. |
+| `PostgresAuthorRepositoryIT` | Keeps author creation, reuse, candidate selection and transaction checks against real PostgreSQL. |
+| `PostgresBookRepositoryIT` | Keeps insertion, editing, filters and author-ID selection checks against real PostgreSQL. |
+| `CatalogApiIT` | Keeps read and lookup HTTP tests, checking response correlation IDs and structured errors. |
+| `AdminBookApiIT` | Keeps write validation and persistence tests, checking error codes and correlation IDs. |
+| Surefire / `mvn test` | Runs `*Test` classes without PostgreSQL or Docker. |
+| Failsafe / `mvn verify` | Also runs `*IT` classes; Docker must be running. Container startup failures fail the build. |
+| CI | Uses runner Docker for Testcontainers; no fixed PostgreSQL service, password or manual schema initialization. |
+
+The container lifecycle is managed by JUnit and Testcontainers. The tests never use
+the application's `DB_URL` or the local `bookstore_catalog` database. This setup
+changes test infrastructure, not author resolution or book persistence rules.
+
+### Types of tests and techniques used
+
+| Type | What it checks | Examples |
+|---|---|---|
+| Unit tests | One model or service independently, with dependencies replaced where needed. | `AuthorTest`, `BookTest`, `CategoryTest`, `AuthorServiceTest`, `BookServiceTest` |
+| Repository integration tests | Repository code and real PostgreSQL working together. | `PostgresAuthorRepositoryIT`, `PostgresBookRepositoryIT` |
+| HTTP integration tests | Requests passing through handlers, services and PostgreSQL. These are a form of integration testing. | `CatalogApiIT`, `AdminBookApiIT` |
+
+| Technique | How Catalog uses it |
+|---|---|
+| Mockito mocks and spies | Replace dependencies or simulate database failures without stopping PostgreSQL. |
+| Parameterized tests | Run the same test logic with several input values to keep tests readable and avoid repetition. |
+| Boundary and invalid-input checks | Check zero, negative IDs, numbers outside the `long` range, blank titles and other rejected inputs. |
+| Exception testing | Check that invalid operations throw the expected exception and leave stored data unchanged where relevant. |
+
+`CatalogErrorsTest` starts a real local HTTP server with a mocked database connection
+provider. It checks error codes, correlation IDs and health responses without
+PostgreSQL. It tests HTTP components together, even though its `*Test` name makes
+it run during `mvn test`.
+
+JUnit and Mockito are covered in the testing material. Testcontainers is an
+additional tool required by the project brief. Failsafe separates database
+integration tests from the tests that can run without Docker.
+
+### Docker layout and startup
+
+Each runnable service keeps `Dockerfile` and `.dockerignore` beside its `pom.xml`,
+following the lab's application-folder layout. Root `compose.yaml` connects the
+services and their databases. No separate `docker/` folder is needed.
+
+| File or setting | What it does |
+|---|---|
+| `catalog-service/Dockerfile` | Uses Java 17, copies the packaged Catalog JAR and runtime libraries, exposes port 8081 and starts `CatalogApplication`. |
+| `inventory-service/Dockerfile` | Uses the same structure to start `InventoryApplication` on port 8082. |
+| Each `.dockerignore` | Includes only the service JAR and runtime dependency JARs in its Docker build context. |
+| Maven `finalName` | Gives the packaged JAR a stable service name, such as `catalog-service.jar`. |
+| Maven dependency plugin | Copies compile/runtime libraries to `target/dependency` during `prepare-package`; excludes test libraries. |
+| Root `compose.yaml` | Builds service images and starts Catalog/PostgreSQL and Inventory/MySQL with separate credentials, schemas and volumes. |
+| `depends_on` and health checks | Wait for database readiness before starting each service. Check each application's `/health` over HTTP. |
+| `.env.example` | Lists the local configuration variables. Copy it to ignored `.env` and choose passwords. |
+| Named volumes | Preserve container database records when containers stop or are recreated. PostgreSQL 18 uses `/var/lib/postgresql`; MySQL uses `/var/lib/mysql`. |
+
+The Dockerfiles use the lab's `FROM`, `WORKDIR`, `RUN`, `COPY`, `EXPOSE` and `CMD`
+instructions, adapted from Python to Java. `EXPOSE` describes the container port;
+Compose's `ports` setting publishes it on the host. Compose, database volumes and
+readiness checks extend the single-application lab for this microservices project.
+
+Run `mvn -pl catalog-service,inventory-service -am package` before
+`docker compose up --build --wait`. The Java command uses `-cp app.jar:lib/*` so
+Gson and the JDBC driver are available at runtime. Container database hostnames
+are Compose service names; they do not point to your local PostgreSQL database.
+Schema scripts initialize empty volumes once; later structure changes need
+migrations. Testcontainers remains independent of these Compose databases.
+
+Catalog and Inventory currently have startup applications. Auth, Gateway and
+Order do not yet have runnable entry points, so their Dockerfiles and Compose
+services are deferred until those applications exist. JavaFX stays outside Docker.
+
+Verified both image builds and all four container health checks in a separate
+temporary Compose project. Catalog create/read/search and Inventory stock
+write/read succeeded. Stopping PostgreSQL produced correlated 503 responses.
+Records in both databases survived `down` followed by `up`. The temporary test
+containers and volumes were removed afterward.

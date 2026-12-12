@@ -69,9 +69,77 @@ in one table.
 
 - Order rules specified by unit tests first (empty cart, out-of-stock item, payment refused).
 - Contract tests: the Order service’s expectations of the Inventory API are written as WireMock stubs and verified against the real Inventory service.
-- Catalog author repository tests run against a dedicated local PostgreSQL test database.
-- Testcontainers is planned for database integration tests across the project.
+- `mvn test` runs unit tests without PostgreSQL or Docker. Catalog HTTP error tests use a mocked connection provider.
+- `mvn verify` also runs database integration tests (`*IT`) using Testcontainers. Start Docker first.
+- Catalog creates a temporary PostgreSQL container and applies `db/schema.sql` automatically. No local `catalog_test` database or `TEST_DB_PASSWORD` is needed; application data is untouched.
 - End-to-end scenario on the composed stack: register, buy two books, check stock decreased.
+
+## Catalog HTTP errors
+
+Catalog errors contain `code`, `message`, and `correlationId`. Responses include
+`X-Correlation-Id`; a supplied ID containing 1 to 128 letters, digits, dots, underscores,
+or hyphens is preserved, otherwise Catalog generates a UUID. SQL failures return
+`503 SERVICE_UNAVAILABLE`; unexpected application errors return `500 INTERNAL_ERROR`.
+Server error logs include the correlation ID. Successful response bodies are unchanged.
+
+Run Catalog checks from the repository root:
+
+```powershell
+mvn -pl catalog-service -am test
+# With Docker running, include PostgreSQL integration tests:
+mvn -pl catalog-service -am verify
+```
+
+## Run Catalog and Inventory with Docker
+
+The lab's layout is used for each runnable service: its `Dockerfile` and
+`.dockerignore` sit beside its `pom.xml`. Root `compose.yaml` connects Catalog to
+PostgreSQL and Inventory to MySQL. Auth, Gateway and Order can be added when their
+startup applications exist. JavaFX runs on your computer.
+
+Start Docker Desktop. From the repository root, build the Java packages first:
+
+```powershell
+mvn -pl catalog-service,inventory-service -am package
+```
+
+Maven creates each service JAR and copies its runtime dependencies into
+`target/dependency`. The Docker image needs both; the JAR alone does not contain
+Gson or the database driver. Unit tests run during `package`; use `mvn verify` to
+include the Testcontainers integration tests.
+
+Copy `.env.example` to `.env` once and replace the example passwords. If `.env`
+already exists, add the missing variables instead. `.env` is ignored by Git.
+Then start the containers:
+
+```powershell
+docker compose up --build --wait
+curl.exe -i "http://localhost:8081/health"
+curl.exe -i "http://localhost:8081/books"
+curl.exe -i "http://localhost:8082/health"
+```
+
+To run only Catalog and PostgreSQL, use `docker compose up --build --wait catalog`.
+If VS Code already uses port 8081 or 8082, stop that application or change
+`CATALOG_HTTP_PORT` / `INVENTORY_HTTP_PORT` in `.env` and use the chosen ports.
+Only the HTTP ports are published, on localhost. Database connections between
+containers use `catalog-db` and `inventory-db`, not `localhost`.
+
+Compose creates separate databases, initially empty, and applies the existing
+schema scripts only when initializing new database volumes. Your local PostgreSQL
+books are not copied automatically. Named volumes preserve container database data
+across `docker compose down` and the next startup. Existing databases need explicit
+migrations for future schema changes.
+
+```powershell
+docker compose ps
+docker compose logs catalog inventory
+docker compose down
+```
+
+`down` stops and removes containers while retaining named database volumes.
+Adding `--volumes` deletes those databases. This Compose setup is for local
+integration; protected external access still requires the authenticated Gateway.
 
 ## CI/CD and Docker — GitHub Actions
 
