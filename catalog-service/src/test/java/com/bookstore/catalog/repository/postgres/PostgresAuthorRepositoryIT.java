@@ -17,7 +17,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class PostgresAuthorRepositoryTest {
+class PostgresAuthorRepositoryIT extends CatalogTestDatabase {
 
     private static final String NAME = "Ahmed Hassan";
     private static final String NATIONALITY = "Moroccan";

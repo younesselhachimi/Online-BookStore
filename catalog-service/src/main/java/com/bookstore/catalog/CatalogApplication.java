@@ -1,11 +1,17 @@
 package com.bookstore.catalog;
 
 import com.bookstore.catalog.api.CatalogHandler;
+import com.bookstore.catalog.api.CatalogErrors;
 import com.bookstore.catalog.api.AdminBookHandler;
+import com.bookstore.catalog.api.CatalogLookupHandler;
 import com.bookstore.catalog.config.DatabaseConnection;
 import com.bookstore.catalog.repository.CatalogRepositoryFactory;
+import com.bookstore.catalog.repository.AuthorRepository;
+import com.bookstore.catalog.repository.CategoryRepository;
 import com.bookstore.catalog.repository.postgres.PostgresCatalogRepositoryFactory;
 import com.bookstore.catalog.service.BookService;
+import com.bookstore.catalog.service.AuthorService;
+import com.bookstore.catalog.service.CategoryService;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.Strictness;
@@ -27,15 +33,29 @@ public class CatalogApplication {
 
     public static HttpServer start(DatabaseConnection database, int port) throws IOException {
         CatalogRepositoryFactory factory = new PostgresCatalogRepositoryFactory(database);
+        AuthorRepository authorRepository = factory.createAuthorRepository();
+        CategoryRepository categoryRepository = factory.createCategoryRepository();
         BookService books = new BookService(factory.createBookRepository(),
-                factory.createAuthorRepository(), factory.createCategoryRepository());
+                authorRepository, categoryRepository);
         Gson gson = new GsonBuilder().serializeNulls().setStrictness(Strictness.STRICT).create();
         CatalogHandler handler = new CatalogHandler(books, database, gson);
+        CatalogLookupHandler lookupHandler = new CatalogLookupHandler(
+                new AuthorService(authorRepository), new CategoryService(categoryRepository), gson);
 
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
         server.createContext("/health", handler);
         server.createContext("/books", handler);
         server.createContext("/admin/books", new AdminBookHandler(books, gson));
+        server.createContext("/authors", lookupHandler);
+        server.createContext("/categories", lookupHandler);
+        server.createContext("/", exchange -> {
+            CatalogErrors.beginRequest(exchange);
+            try {
+                CatalogErrors.send(exchange, gson, 404, "Route not found");
+            } finally {
+                exchange.close();
+            }
+        });
         server.start();
         return server;
     }

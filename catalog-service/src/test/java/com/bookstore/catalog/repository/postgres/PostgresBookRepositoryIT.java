@@ -17,7 +17,7 @@ import java.util.NoSuchElementException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class PostgresBookRepositoryTest {
+class PostgresBookRepositoryIT extends CatalogTestDatabase {
 
     private PostgresBookRepository repository;
     private Author firstAuthor;

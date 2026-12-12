@@ -17,7 +17,6 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 import java.util.Set;
 
 public class AdminBookHandler implements HttpHandler {
@@ -35,6 +34,7 @@ public class AdminBookHandler implements HttpHandler {
 
     @Override
     public void handle(HttpExchange exchange) throws IOException {
+        CatalogErrors.beginRequest(exchange);
         try {
             String path = exchange.getRequestURI().getPath();
             boolean creating = path.equals("/admin/books");
@@ -62,10 +62,9 @@ public class AdminBookHandler implements HttpHandler {
             }
             saveBook(exchange, creating, path);
         } catch (BookNotFoundException exception) {
-            sendError(exchange, 404, exception.getMessage());
+            CatalogErrors.send(exchange, gson, 404, "BOOK_NOT_FOUND", exception.getMessage());
         } catch (RuntimeException exception) {
-            exception.printStackTrace(System.err);
-            sendError(exchange, 500, "Could not save the book");
+            CatalogErrors.failure(exchange, gson, exception, "Could not save the book");
         } finally {
             exchange.close();
         }
@@ -171,7 +170,7 @@ public class AdminBookHandler implements HttpHandler {
     }
 
     private void sendError(HttpExchange exchange, int status, String message) throws IOException {
-        sendJson(exchange, status, Map.of("message", message));
+        CatalogErrors.send(exchange, gson, status, message);
     }
 
     private void sendJson(HttpExchange exchange, int status, Object response) throws IOException {

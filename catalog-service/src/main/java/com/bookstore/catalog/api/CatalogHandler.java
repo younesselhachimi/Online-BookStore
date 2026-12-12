@@ -31,6 +31,7 @@ public class CatalogHandler implements HttpHandler {
 
     @Override
     public void handle(HttpExchange exchange) throws IOException {
+        CatalogErrors.beginRequest(exchange);
         try {
             String path = exchange.getRequestURI().getPath();
             boolean health = path.equals("/health");
@@ -55,24 +56,23 @@ public class CatalogHandler implements HttpHandler {
                 findBook(exchange, path.substring("/books/".length()));
             }
         } catch (BookNotFoundException exception) {
-            sendError(exchange, 404, exception.getMessage());
+            CatalogErrors.send(exchange, gson, 404, "BOOK_NOT_FOUND", exception.getMessage());
         } catch (RuntimeException exception) {
-            exception.printStackTrace(System.err);
-            sendError(exchange, 500, "Could not read the catalog");
+            CatalogErrors.failure(exchange, gson, exception, "Could not read the catalog");
         } finally {
             exchange.close();
         }
     }
 
     private void checkHealth(HttpExchange exchange) throws IOException {
-        int status;
         try (Connection connection = database.getConnection()) {
-            status = 200;
+            // Finish the database check before sending a successful response.
         } catch (SQLException exception) {
-            exception.printStackTrace(System.err);
-            status = 503;
+            CatalogErrors.log(exchange, exception);
+            sendError(exchange, 503, "Catalog is temporarily unavailable");
+            return;
         }
-        exchange.sendResponseHeaders(status, -1);
+        exchange.sendResponseHeaders(200, -1);
     }
 
     private void listBooks(HttpExchange exchange) throws IOException {
@@ -147,7 +147,7 @@ public class CatalogHandler implements HttpHandler {
     }
 
     private void sendError(HttpExchange exchange, int status, String message) throws IOException {
-        sendJson(exchange, status, Map.of("message", message));
+        CatalogErrors.send(exchange, gson, status, message);
     }
 
     private void sendJson(HttpExchange exchange, int status, Object response) throws IOException {

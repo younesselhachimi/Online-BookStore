@@ -25,7 +25,7 @@ import java.sql.SQLException;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-class AdminBookApiTest {
+class AdminBookApiIT extends CatalogTestDatabase {
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final Gson gson = new GsonBuilder().serializeNulls().create();
@@ -183,9 +183,9 @@ class AdminBookApiTest {
         doThrow(new SQLException("Private database details")).when(database).getConnection();
         var create = write("POST", "/admin/books", validBody, "ADMIN", "application/json");
         var edit = write("PUT", "/admin/books/" + original.getId(), validBody, "ADMIN", "application/json");
-        assertEquals(500, create.statusCode());
-        assertEquals(500, edit.statusCode());
-        assertEquals("Could not save the book",
+        assertEquals(503, create.statusCode());
+        assertEquals(503, edit.statusCode());
+        assertEquals("Catalog is temporarily unavailable",
                 JsonParser.parseString(create.body()).getAsJsonObject().get("message").getAsString());
         assertEquals(create.body(), edit.body());
         doCallRealMethod().when(database).getConnection();
@@ -213,6 +213,7 @@ class AdminBookApiTest {
     private HttpResponse<String> write(String method, String path, String body,
                                        String role, String contentType) throws Exception {
         var request = HttpRequest.newBuilder(URI.create(base + path))
+                .header("X-Correlation-Id", "catalog-write-test")
                 .method(method, HttpRequest.BodyPublishers.ofString(body));
         if (role != null) {
             request.header("X-User-Role", role);
@@ -220,6 +221,22 @@ class AdminBookApiTest {
         if (contentType != null) {
             request.header("Content-Type", contentType);
         }
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        var response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals("catalog-write-test", response.headers().firstValue("X-Correlation-Id").orElseThrow());
+        if (response.statusCode() >= 400) {
+            var error = JsonParser.parseString(response.body()).getAsJsonObject();
+            assertEquals(3, error.size());
+            assertEquals("catalog-write-test", error.get("correlationId").getAsString());
+            String code = switch (response.statusCode()) {
+                case 400 -> "INVALID_INPUT";
+                case 403 -> "FORBIDDEN";
+                case 405 -> "METHOD_NOT_ALLOWED";
+                case 415 -> "UNSUPPORTED_MEDIA_TYPE";
+                case 503 -> "SERVICE_UNAVAILABLE";
+                default -> path.matches("/admin/books/[0-9]+") ? "BOOK_NOT_FOUND" : "ROUTE_NOT_FOUND";
+            };
+            assertEquals(code, error.get("code").getAsString());
+        }
+        return response;
     }
 }
