@@ -98,7 +98,8 @@ public final class Book {
             if (title == null) {
                 throw new IllegalStateException("Book title is required");
             }
-            if (title.isBlank()) {
+            String normalizedTitle = title.replaceAll("(?U)\\s+", " ").strip();
+            if (normalizedTitle.isEmpty()) {
                 throw new IllegalArgumentException(
                         "Book title must not be blank");
             }

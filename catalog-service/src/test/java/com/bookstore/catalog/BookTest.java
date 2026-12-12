@@ -1,6 +1,8 @@
 package com.bookstore.catalog;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.bookstore.catalog.model.Author;
 import com.bookstore.catalog.model.Book;
@@ -68,9 +70,10 @@ class BookTest {
         assertThrows(IllegalStateException.class, builder::build);
     }
 
-    @Test
-    void rejectsABlankTitle() {
-        Book.Builder builder = validBuilder().title("   ");
+    @ParameterizedTest
+    @ValueSource(strings = {"   ", "\u00A0", " \u00A0 "})
+    void rejectsABlankTitle(String title) {
+        Book.Builder builder = validBuilder().title(title);
 
         assertThrows(IllegalArgumentException.class, builder::build);
     }
