@@ -1,0 +1,6 @@
+# Send only the packaged application and its runtime dependencies.
+**
+!target/
+!target/inventory-service.jar
+!target/dependency/
+!target/dependency/*.jar

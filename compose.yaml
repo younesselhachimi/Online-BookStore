@@ -1,0 +1,78 @@
+services:
+  catalog-db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: bookstore_catalog
+      POSTGRES_USER: catalog
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD in .env}
+    volumes:
+      - catalog-data:/var/lib/postgresql
+      - ./catalog-service/src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  catalog:
+    image: bookstore-catalog:local
+    build:
+      context: ./catalog-service
+    environment:
+      DB_URL: jdbc:postgresql://catalog-db:5432/bookstore_catalog?connectTimeout=5
+      DB_USER: catalog
+      DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD in .env}
+      CATALOG_PORT: "8081"
+    ports:
+      - "127.0.0.1:${CATALOG_HTTP_PORT:-8081}:8081"
+    depends_on:
+      catalog-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://localhost:8081/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  inventory-db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: bookstore_inventory
+      MYSQL_USER: inventory
+      MYSQL_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${INVENTORY_ROOT_PASSWORD:?Set INVENTORY_ROOT_PASSWORD in .env}
+    volumes:
+      - inventory-data:/var/lib/mysql
+      - ./inventory-service/src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  inventory:
+    image: bookstore-inventory:local
+    build:
+      context: ./inventory-service
+    environment:
+      DB_URL: jdbc:mysql://inventory-db:3306/bookstore_inventory?connectTimeout=5000&socketTimeout=5000&allowPublicKeyRetrieval=true&useSSL=false
+      DB_USER: inventory
+      DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD in .env}
+      PORT: "8082"
+    ports:
+      - "127.0.0.1:${INVENTORY_HTTP_PORT:-8082}:8082"
+    depends_on:
+      inventory-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://localhost:8082/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  catalog-data:
+  inventory-data:
