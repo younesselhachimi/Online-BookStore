@@ -1,4 +1,6 @@
-# Author creation log
+# Catalog creation log
+
+## Author creation
 
 | Situation | What Catalog does |
 | --- | --- |
@@ -8,7 +10,7 @@
 | Two or more authors qualify for reuse | Returns the eligible authors so the caller can choose by ID. |
 | Same-name authors exist, but none qualify for reuse | Returns the same-name candidates. If the caller confirms a different person and no author qualifies after rechecking, it creates a new record. |
 
-## PostgreSQL transaction
+### PostgreSQL transaction
 
 We use `commit()` and `rollback()` in **`PostgresAuthorRepository.resolveAuthor()`**. Both the first author creation request and the **“Create a different person”** confirmation call this method. [PostgresAuthorRepository.java, line 109](../catalog-service/src/main/java/com/bookstore/catalog/repository/postgres/PostgresAuthorRepository.java#L109)
 
@@ -22,7 +24,7 @@ We use `commit()` and `rollback()` in **`PostgresAuthorRepository.resolveAuthor(
 
 **Example.** Two admins submit the same new author at the same time. The first request locks the tables, checks for matches, inserts the author, and commits. The second request then sees the committed author and can reuse that record if it has zero books. The transaction groups the steps, and the locks prevent both requests from deciding to insert based on the same empty result.
 
-## Service and repository methods
+### Service and repository methods
 
 | `AuthorService` method | `AuthorRepository` method | What they do |
 | --- | --- | --- |
@@ -34,7 +36,7 @@ We use `commit()` and `rollback()` in **`PostgresAuthorRepository.resolveAuthor(
 
 `CreationResult` reports the outcome through `createdAuthor()`, `reusedAuthor()`, and `matches()`. When the service returns candidates, the caller uses the selected author's ID when saving the book.
 
-## Private helpers
+### Private helpers
 
 | Method | What it does |
 | --- | --- |
@@ -51,18 +53,18 @@ We use `commit()` and `rollback()` in **`PostgresAuthorRepository.resolveAuthor(
 | `PostgresAuthorRepository.insertAuthor()` | Inserts the author and returns the saved row with its generated ID. |
 | `PostgresAuthorRepository.readAuthor()` | Builds an `Author` from one JDBC result row. |
 
-## Author model
+### Author model
 
 - `getId()`, `getName()`, `getBirthDate()`, and `getNationality()` read the author's fields.
 - `Builder.id()`, `name()`, `birthDate()`, and `nationality()` set the corresponding fields before construction.
 - `Builder.validate()` checks the name. `Builder.build()` also requires an ID and creates the `Author`.
 
-## Design patterns
+### Design patterns
 
 - **Builder.** `Author.Builder` sets the author's fields step by step. `build()` checks the required fields and returns an immutable `Author`.
 - **Adapter.** `PostgresAuthorRepository` implements `AuthorRepository`. It translates author operations into SQL and JDBC calls, then maps database rows back to `Author` objects.
 
-## SOLID principles
+### SOLID principles
 
 | Principle | How the author code uses it |
 | --- | --- |
@@ -71,3 +73,205 @@ We use `commit()` and `rollback()` in **`PostgresAuthorRepository.resolveAuthor(
 | Liskov Substitution | Any replacement repository must preserve the behavior the service expects. For example, `findById()` returns `null` for an unknown ID, and creation returns a created author, a reused author, or candidates. |
 | Interface Segregation | `AuthorRepository` exposes author lookup and creation. Book operations have their own `BookRepository` interface. |
 | Dependency Inversion | `AuthorService` receives an `AuthorRepository` through its constructor. The service tests supply a mock through the same interface. |
+
+## Book persistence
+
+[`PostgresBookRepository`](../catalog-service/src/main/java/com/bookstore/catalog/repository/postgres/PostgresBookRepository.java) implements `BookRepository` for PostgreSQL.
+
+### Repository methods
+
+| Method | What it does |
+| --- | --- |
+| `findById(long id)` | Reads one book by ID. It joins `books`, `authors`, and `categories` to build the full `Book`. Returns `null` if the book does not exist. |
+| `search(String title, Long authorId, Long categoryId)` | Finds books that satisfy every supplied filter. The title search matches part of the title, ignoring case. A blank title or a `null` filter is skipped. Returns an empty list when nothing matches. |
+| `add(title, author, category, priceInCentimes, coverReference)` | Validates the book, inserts it, and returns it with the PostgreSQL-generated ID. `statement.setLong(2, author.getId());` fills the second `?` in the `INSERT`, which corresponds to `author_id`. Choosing author 27 stores `27` in `books.author_id`, even if author 12 has the same name. |
+| `update(Book book)` | Saves the book's new title, author, category, price, and cover using its existing ID. Throws `NoSuchElementException` if no row was updated. |
+
+### Private helpers
+
+| Method | What it does |
+| --- | --- |
+| `bindBookFields(...)` | Fills the five SQL placeholders shared by `add()` and `update()` with the title, author ID, category ID, price, and cover. |
+| `readBook(ResultSet result)` | Converts one joined row into a `Book` with its `Author` and `Category`. Both `findById()` and `search()` use it. |
+| `titlePattern(String title)` | Turns `java` into `%java%` so it can match anywhere in a title. It escapes `%`, `_`, and `!` in the input so the search treats them as literal characters. |
+
+### Design patterns
+
+- **Builder.** `Book.Builder` sets the book fields step by step. `validate()` checks the title, author, category, and price before PostgreSQL generates an ID. `build()` also requires the ID to construct the `Book`.
+- **Adapter.** `PostgresBookRepository` implements `BookRepository`. It translates book operations into SQL and JDBC calls, then maps joined rows back to `Book`, `Author`, and `Category` objects.
+
+### SOLID principles
+
+| Principle | How the book code uses it |
+| --- | --- |
+| Single Responsibility | `Book` defines valid book data, `BookService` checks that the selected author and category exist, and `PostgresBookRepository` handles SQL and row mapping. |
+| Open/Closed | Another `BookRepository` implementation can be supplied without changing `BookService`. |
+| Liskov Substitution | A replacement repository must preserve the contract. For example, `findById()` returns `null` for an unknown ID, `search()` returns an empty list when nothing matches, and `update()` throws `NoSuchElementException` for an unknown ID. |
+| Interface Segregation | `BookRepository` exposes book lookup, search, creation, and updates. Author and category operations have their own interfaces. |
+| Dependency Inversion | `BookService` receives `BookRepository`, `AuthorRepository`, and `CategoryRepository` through its constructor. The service tests supply mocks through those interfaces. |
+
+**DRY.** `add()` and `update()` share `bindBookFields()`. `findById()` and `search()` share `readBook()`. Each pair uses the same field mapping in one place.
+
+## Repository creation and dependency injection
+
+### Abstract Factory
+
+Abstract Factory provides one object that creates a family of related objects. Catalog's family contains a book repository, an author repository, and a category repository for the same storage backend.
+
+| Role | Class or interface | What it does |
+| --- | --- | --- |
+| Abstract factory | `CatalogRepositoryFactory` | Declares the three repository creation methods and returns repository interfaces. |
+| Concrete factory | `PostgresCatalogRepositoryFactory` | Implements those methods by constructing the PostgreSQL repositories with the supplied `DatabaseConnection`. |
+| Abstract products | `BookRepository`, `AuthorRepository`, `CategoryRepository` | Define the operations that the services use. |
+| Concrete products | `PostgresBookRepository`, `PostgresAuthorRepository`, `PostgresCategoryRepository` | Implement the operations with PostgreSQL and JDBC. |
+| Client | `CatalogApplication` | Chooses the PostgreSQL factory, asks it for the repositories, and passes them to `BookService`. |
+
+For example, the concrete factory implements the book creation method this way.
+
+```java
+@Override
+public BookRepository createBookRepository() {
+    return new PostgresBookRepository(database);
+}
+```
+
+The other two methods create the author and category repositories. All three receive the same database configuration. Each operation still opens its own JDBC connection. Creating the repositories through one factory does not put their operations into a shared transaction.
+
+This factory groups the backend selection in one place. A future factory for another storage backend would implement the same three methods and return compatible repositories. `BookService` could continue using the repository interfaces.
+
+### Constructor dependency injection
+
+A dependency is an object another object needs to do its work. `BookService` needs three repositories. Constructor dependency injection means creating those repositories outside the service and passing them into its constructor.
+
+`CatalogApplication.start()` creates and connects the objects.
+
+```java
+CatalogRepositoryFactory factory =
+        new PostgresCatalogRepositoryFactory(database);
+
+BookService books = new BookService(
+        factory.createBookRepository(),
+        factory.createAuthorRepository(),
+        factory.createCategoryRepository());
+```
+
+The factory creates the dependencies. The `new BookService(...)` call injects them. `BookService` stores them in its `private final` fields and uses them for lookups, validation, and persistence. Its constructor accepts repository interfaces, so callers can provide PostgreSQL implementations or Mockito test doubles.
+
+The same technique appears in `new PostgresCatalogRepositoryFactory(database)` and `new CatalogHandler(books, database, gson)`. The application supplies the database configuration to the factory and supplies the service, database configuration, and JSON converter to the handler.
+
+### Dependency Inversion
+
+Dependency Inversion is the SOLID principle behind the repository interfaces. The business service depends on `BookRepository`, `AuthorRepository`, and `CategoryRepository`. The PostgreSQL classes implement those interfaces. This allows database implementation details to change behind the contracts the service uses.
+
+Constructor injection is how the application supplies those implementations. In `BookServiceTest`, Mockito repositories are passed through the same constructor, allowing the service rules to run without PostgreSQL. Abstract Factory handles creation of the related repository objects, while constructor injection supplies those objects to their consumer.
+
+## Read-only Catalog HTTP API
+
+The API allows a client to check database connectivity, list and filter books, and look up a book by ID.
+
+```text
+GET /books?authorId=27
+        ↓
+CatalogHandler
+        ↓
+BookService
+        ↓
+PostgresBookRepository
+        ↓
+PostgreSQL
+        ↓
+BookResponse → Gson → JSON response
+```
+
+### CatalogApplication.java
+
+`main()` reads `DB_URL`, `DB_USER`, and `DB_PASSWORD` from the environment. `CATALOG_PORT` defaults to `8081`. It passes the database configuration and port to `start()`.
+
+`start()` performs the setup in this order.
+
+1. Create `PostgresCatalogRepositoryFactory` with the database configuration.
+2. Create the repositories through the factory and inject them into `BookService`.
+3. Create Gson with `serializeNulls()` so an absent cover becomes `"coverReference": null`.
+4. Inject the service, database configuration, and Gson into `CatalogHandler`.
+5. Register `/health` and `/books` and start `HttpServer`.
+
+The method returns the server so HTTP tests can stop it afterward.
+
+### PostgresCatalogRepositoryFactory.java
+
+The factory implements `CatalogRepositoryFactory` and creates the PostgreSQL family described in the Abstract Factory section above.
+
+| Method | Object it creates |
+| --- | --- |
+| `createBookRepository()` | `PostgresBookRepository` |
+| `createAuthorRepository()` | `PostgresAuthorRepository` |
+| `createCategoryRepository()` | `PostgresCategoryRepository` |
+
+Each repository receives the same database configuration and opens its own connections for database operations.
+
+### BookResponse.java
+
+`BookResponse` defines the fields returned as JSON. `from(Book book)` copies the values from a domain `Book` into the response record, including the author and category display names.
+
+```json
+{
+  "id": 42,
+  "title": "Java illustré",
+  "authorId": 27,
+  "authorName": "Ahmed Hassan",
+  "categoryId": 3,
+  "categoryName": "Programming",
+  "priceInCentimes": 12000,
+  "coverReference": null
+}
+```
+
+List and detail responses use the same mapping. This gives clients a defined response structure while internal model details can evolve.
+
+### CatalogHandler.java
+
+`CatalogHandler` implements `HttpHandler`. The HTTP server calls `handle()` for requests matching its registered contexts. Each `HttpExchange` represents one request and its response.
+
+| Method | What it does |
+| --- | --- |
+| `handle(exchange)` | Matches the path, requires `GET`, selects the operation, catches failures, and closes the exchange in `finally`. |
+| `checkHealth(exchange)` | Opens a PostgreSQL connection. Returns `200` on success or `503` on connection failure. Try-with-resources closes the connection. |
+| `listBooks(exchange)` | Parses and validates filters, calls `BookService.searchBooks(...)`, maps the results to `BookResponse`, and returns a JSON array. |
+| `findBook(exchange, value)` | Validates the book ID and calls `BookService.findBookById(...)`. Returns one JSON object or `404` when the book is unknown. |
+| `parseFilters(rawQuery)` | Decodes parameters into a map. Accepts `title`, `authorId`, and `categoryId`. Rejects unknown or repeated parameters and NUL characters. |
+| `optionalId(value, field)` | Returns `null` when a numeric filter is omitted. Otherwise calls `positiveId()`. |
+| `positiveId(value, field)` | Converts a value to `long` and requires it to be greater than zero. Rejects empty, invalid, and out-of-range values. |
+| `sendError(exchange, status, message)` | Builds the common JSON error body using the `message` field. |
+| `sendJson(exchange, status, response)` | Converts the response to JSON, encodes it as UTF-8, sends the status and content type, and writes the bytes. Uses the byte count for the response length. |
+
+For example, `GET /books?title=clean%20code&authorId=27` becomes this service call after decoding and validation.
+
+```java
+books.searchBooks("clean code", 27L, null);
+```
+
+The missing category filter becomes `null`. The repository applies all supplied filters together.
+
+| Situation | Response |
+| --- | --- |
+| PostgreSQL connection succeeds during `/health` | `200` with no body |
+| PostgreSQL connection fails during `/health` | `503` with no body |
+| Successful book list or search | `200` with a JSON array, including `[]` for no results |
+| Existing book ID | `200` with one JSON object |
+| Invalid filter or book ID | `400` with an error message |
+| Unknown book or unsupported path, including `/books/` and `/bookshelf` | `404` |
+| Unsupported method on a recognized route | `405` with `Allow: GET` |
+| Unexpected book-query failure | `500` with a generic message. The exception is logged on the server. |
+
+### CatalogApiTest.java
+
+The tests start a real HTTP server on an available port and use the dedicated test database. Each test stops its server afterward.
+
+- `returnsTheExpectedStatus()` uses parameterized cases for routes, invalid IDs, repeated and unknown filters, NUL input, and unsupported methods.
+- `listsFiltersAndReadsBooksWithUtf8AndAnAbsentCover()` inserts a book and checks list and detail responses, filters, accented text, and a null cover.
+- `reportsDatabaseFailuresWithoutExposingTheirDetails()` uses Mockito to make `getConnection()` throw an exception. It checks that `/health` returns `503` and `/books` returns a generic `500`.
+- `request()` sends an HTTP request, checks the status and response headers, and reads the UTF-8 response body.
+
+### api/package-info.java
+
+This file documents the API package. The handlers and response classes provide the runtime behavior.

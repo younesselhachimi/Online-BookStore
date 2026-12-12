@@ -1,13 +1,14 @@
 package com.bookstore.catalog;
 
-import org.junit.jupiter.api.Test;
 import com.bookstore.catalog.model.Author;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
- 
 class AuthorTest {
 
     @Test
@@ -26,12 +27,11 @@ class AuthorTest {
         assertEquals("American", author.getNationality());
     }
 
-    @Test
-    void rejectsInvalidNamesAtConstruction() {
-        for (String name : new String[] {"", "   "}) {
-            assertThrows(IllegalArgumentException.class,
-                    () -> new Author.Builder().id(1).name(name).build());
-        }
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void rejectsInvalidNamesAtConstruction(String name) {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Author.Builder().id(1).name(name).build());
     }
 
     @Test

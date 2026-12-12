@@ -2,14 +2,15 @@ package com.bookstore.catalog.service;
 
 import com.bookstore.catalog.model.Author;
 import com.bookstore.catalog.repository.AuthorRepository;
-
+import com.bookstore.catalog.repository.AuthorRepository.AddResult;
+import com.bookstore.catalog.service.AuthorService.CreationResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -24,10 +25,12 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class AuthorServiceTest {
 
-    private static final LocalDate BIRTH_DATE =
-            LocalDate.of(1980, 5, 10);
+    private static final String NAME = "Ahmed Hassan";
+    private static final String NATIONALITY = "Moroccan";
+    private static final LocalDate BIRTH_DATE = LocalDate.of(1980, 5, 10);
+    private static final Author KNOWN_AUTHOR = author(1, BIRTH_DATE, NATIONALITY);
+    private static final Author AUTHOR_WITHOUT_DETAILS = author(2, null, null);
 
-    // Fake repository: these tests do not access the database.
     @Mock
     private AuthorRepository repository;
 
@@ -35,28 +38,19 @@ class AuthorServiceTest {
 
     @BeforeEach
     void setUp() {
-        // Create a fresh service before every test.
         service = new AuthorService(repository);
     }
 
     @Test
-    void listAuthorsReturnsExistingAuthors() {
-        // Prepare the authors returned by the repository.
-        List<Author> expected = List.of(
-                author(1, BIRTH_DATE, "Moroccan"),
-                author(2, null, null));
+    void listsExistingAuthors() {
+        List<Author> authors = List.of(KNOWN_AUTHOR, AUTHOR_WITHOUT_DETAILS);
+        when(repository.findAll()).thenReturn(authors);
 
-        when(repository.findAll()).thenReturn(expected);
-
-        List<Author> actual = service.listAuthors();
-
-        // The service must return the same authors.
-        assertEquals(expected, actual);
+        assertEquals(authors, service.listAuthors());
     }
 
     @Test
-    void listAuthorsReturnsEmptyList() {
-        // No authors exist in storage.
+    void listsNoAuthorsWhenStorageIsEmpty() {
         when(repository.findAll()).thenReturn(List.of());
 
         assertTrue(service.listAuthors().isEmpty());
@@ -70,416 +64,165 @@ class AuthorServiceTest {
             "'\u00A0Ahmed\u00A0Hassan\u00A0', 'Ahmed Hassan'",
             "'  aHmEd   HaSsAn  ', 'aHmEd HaSsAn'"
     })
-    void searchNormalizesName(
-            String enteredName,
-            String normalizedName) {
+    void normalizesTheNameForSearch(String enteredName, String normalizedName) {
+        List<Author> matches = List.of(KNOWN_AUTHOR);
+        when(repository.findByName(normalizedName)).thenReturn(matches);
 
-        // Each row checks whitespace cleanup and preserved capitalization.
-        List<Author> expected = List.of(
-                author(1, BIRTH_DATE, "Moroccan"));
-
-        when(repository.findByName(normalizedName))
-                .thenReturn(expected);
-
-        List<Author> actual =
-                service.findAuthorsByName(enteredName);
-
-        assertEquals(expected, actual);
-        verify(repository).findByName(normalizedName);
+        assertEquals(matches, service.findAuthorsByName(enteredName));
     }
 
     @Test
-    void searchReturnsEmptyListWhenNoMatchesExist() {
-        // Searching for an unknown name should return an empty list.
-        when(repository.findByName("Unknown"))
-                .thenReturn(List.of());
+    void searchReturnsNoMatchesForAnUnknownName() {
+        when(repository.findByName("Unknown")).thenReturn(List.of());
 
-        assertTrue(
-                service.findAuthorsByName("Unknown").isEmpty());
-    }
-
-    @Test
-    void searchRejectsNullName() {
-        // Reject a missing name before calling the repository.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> service.findAuthorsByName(null));
-
-        verify(repository, never()).findByName(any());
+        assertTrue(service.findAuthorsByName("Unknown").isEmpty());
     }
 
     @ParameterizedTest
+    @NullSource
     @ValueSource(strings = {"", " ", "   ", "\t", "\n", "\u00A0"})
-    void searchRejectsBlankNames(String name) {
-        // Empty names and whitespace-only names are invalid.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> service.findAuthorsByName(name));
+    void rejectsMissingAndBlankNamesBeforeAccessingStorage(String name) {
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> service.findAuthorsByName(name)),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> service.addAuthor(name, null, null)),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> service.createDifferentPerson(name, null, null)));
 
-        verify(repository, never()).findByName(any());
+        verifyNoInteractions(repository);
     }
 
     @Test
-    void addAuthorReturnsCreatedAuthor() {
-        // Arrange: the repository reports successful creation.
-        Author created = author(1, BIRTH_DATE, "Moroccan");
+    void firstAttemptNormalizesInputAndReturnsTheCreatedAuthor() {
+        when(repository.addIfNameAbsent(NAME, BIRTH_DATE, NATIONALITY))
+                .thenReturn(new AddResult(KNOWN_AUTHOR, null, List.of()));
 
-        when(repository.addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan"))
-                .thenReturn(new AuthorRepository.AddResult(
-                        created, null, List.of()));
+        CreationResult result = service.addAuthor(" \tAhmed   Hassan \n", BIRTH_DATE, "  Moroccan  ");
 
-        // Act
-        AuthorService.CreationResult result =
-                service.addAuthor(
-                        "Ahmed Hassan", BIRTH_DATE, "Moroccan");
-
-        // Assert: only the created-author outcome is populated.
-        assertAll(
-                () -> assertEquals(created, result.createdAuthor()),
-                () -> assertNull(result.reusedAuthor()),
-                () -> assertTrue(result.matches().isEmpty()));
-
+        assertEquals(new CreationResult(KNOWN_AUTHOR, null, List.of()), result);
         verify(repository, never()).add(any(), any(), any());
     }
 
     @Test
-    void addAuthorReturnsReusedAuthor() {
-        // The repository reports reuse; this does not test its no-books check.
-        Author existing = author(1, BIRTH_DATE, "Moroccan");
+    void firstAttemptReturnsTheReusedAuthor() {
+        when(repository.addIfNameAbsent(NAME, BIRTH_DATE, NATIONALITY))
+                .thenReturn(new AddResult(null, KNOWN_AUTHOR, List.of()));
 
-        when(repository.addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan"))
-                .thenReturn(new AuthorRepository.AddResult(
-                        null, existing, List.of()));
+        CreationResult result = service.addAuthor(NAME, BIRTH_DATE, NATIONALITY);
 
-        AuthorService.CreationResult result =
-                service.addAuthor(
-                        "Ahmed Hassan", BIRTH_DATE, "Moroccan");
-
-        // Only the reused-author outcome should be populated.
-        assertAll(
-                () -> assertNull(result.createdAuthor()),
-                () -> assertEquals(existing, result.reusedAuthor()),
-                () -> assertTrue(result.matches().isEmpty()));
-
+        assertEquals(new CreationResult(null, KNOWN_AUTHOR, List.of()), result);
         verify(repository, never()).add(any(), any(), any());
     }
 
     @Test
-    void addAuthorReturnsMatchesForUserDecision() {
-        // Matching authors must be returned for the user's selection.
-        List<Author> matches = List.of(
-                author(1, BIRTH_DATE, "Moroccan"),
-                author(2, null, null));
+    void firstAttemptReturnsCandidatesForSelection() {
+        List<Author> matches = List.of(KNOWN_AUTHOR, AUTHOR_WITHOUT_DETAILS);
+        when(repository.addIfNameAbsent(NAME, null, null))
+                .thenReturn(new AddResult(null, null, matches));
 
-        when(repository.addIfNameAbsent(
-                "Ahmed Hassan", null, null))
-                .thenReturn(new AuthorRepository.AddResult(
-                        null, null, matches));
-
-        AuthorService.CreationResult result =
-                service.addAuthor("Ahmed Hassan", null, null);
-
-        assertAll(
-                () -> assertNull(result.createdAuthor()),
-                () -> assertNull(result.reusedAuthor()),
-                () -> assertEquals(matches, result.matches()));
-
-        // The first attempt must not call confirmed creation.
+        assertEquals(new CreationResult(null, null, matches), service.addAuthor(NAME, null, null));
         verify(repository, never()).add(any(), any(), any());
     }
 
     @Test
-    void addAuthorNormalizesNameAndNationality() {
-        // The repository should receive cleaned input.
-        Author created = author(1, BIRTH_DATE, "Moroccan");
+    void confirmedRequestNormalizesInputAndReturnsTheCreatedAuthor() {
+        when(repository.add(NAME, BIRTH_DATE, NATIONALITY))
+                .thenReturn(new AddResult(KNOWN_AUTHOR, null, List.of()));
 
-        when(repository.addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan"))
-                .thenReturn(new AuthorRepository.AddResult(
-                        created, null, List.of()));
+        CreationResult result = service.createDifferentPerson(" Ahmed   Hassan ", BIRTH_DATE, " Moroccan ");
 
-        AuthorService.CreationResult result =
-                service.addAuthor(
-                        " \tAhmed   Hassan \n",
-                        BIRTH_DATE,
-                        "  Moroccan  ");
-
-        assertEquals(created, result.createdAuthor());
-
-        verify(repository).addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan");
+        assertEquals(new CreationResult(KNOWN_AUTHOR, null, List.of()), result);
+        verify(repository, never()).addIfNameAbsent(any(), any(), any());
     }
 
     @Test
-    void addAuthorAcceptsNullOptionalDetails() {
-        // Birth date and nationality may both be missing.
-        Author created = author(1, null, null);
+    void confirmedRequestCanReuseAnAuthor() {
+        when(repository.add(NAME, BIRTH_DATE, NATIONALITY))
+                .thenReturn(new AddResult(null, KNOWN_AUTHOR, List.of()));
 
-        when(repository.addIfNameAbsent(
-                "Ahmed Hassan", null, null))
-                .thenReturn(new AuthorRepository.AddResult(
-                        created, null, List.of()));
+        CreationResult result = service.createDifferentPerson(NAME, BIRTH_DATE, NATIONALITY);
 
-        AuthorService.CreationResult result =
-                service.addAuthor("Ahmed Hassan", null, null);
+        assertEquals(new CreationResult(null, KNOWN_AUTHOR, List.of()), result);
+    }
 
-        assertEquals(created, result.createdAuthor());
+    @Test
+    void confirmedRequestCanStillReturnCandidates() {
+        List<Author> matches = List.of(KNOWN_AUTHOR, AUTHOR_WITHOUT_DETAILS);
+        when(repository.add(NAME, null, null)).thenReturn(new AddResult(null, null, matches));
+
+        CreationResult result = service.createDifferentPerson(NAME, null, null);
+
+        assertEquals(new CreationResult(null, null, matches), result);
     }
 
     @ParameterizedTest
+    @NullSource
     @ValueSource(strings = {"", " ", "   ", "\t"})
-    void addAuthorConvertsBlankNationalityToNull(
-            String nationality) {
+    void bothCreationPathsAcceptMissingDetailsAndNormalizeBlankNationality(String nationality) {
+        AddResult stored = new AddResult(AUTHOR_WITHOUT_DETAILS, null, List.of());
+        when(repository.addIfNameAbsent(NAME, null, null)).thenReturn(stored);
+        when(repository.add(NAME, null, null)).thenReturn(stored);
 
-        // Blank nationality must be passed to storage as null.
-        Author created = author(1, null, null);
-
-        when(repository.addIfNameAbsent(
-                "Ahmed Hassan", null, null))
-                .thenReturn(new AuthorRepository.AddResult(
-                        created, null, List.of()));
-
-        AuthorService.CreationResult result =
-                service.addAuthor(
-                        "Ahmed Hassan", null, nationality);
-
-        assertEquals(created, result.createdAuthor());
-
-        verify(repository).addIfNameAbsent(
-                "Ahmed Hassan", null, null);
+        assertAll(
+                () -> assertSame(AUTHOR_WITHOUT_DETAILS, service.addAuthor(NAME, null, nationality).createdAuthor()),
+                () -> assertSame(AUTHOR_WITHOUT_DETAILS,
+                        service.createDifferentPerson(NAME, null, nationality).createdAuthor()));
     }
 
     @Test
-    void addAuthorRejectsNullName() {
-        // A required name cannot be null.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> service.addAuthor(null, null, null));
-
-        verify(repository, never())
-                .addIfNameAbsent(any(), any(), any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", " ", "   ", "\t", "\n", "\u00A0"})
-    void addAuthorRejectsBlankNames(String name) {
-        // Invalid names must be rejected before storage is accessed.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> service.addAuthor(name, null, null));
-
-        verify(repository, never())
-                .addIfNameAbsent(any(), any(), any());
-    }
-
-    @Test
-    void addAuthorAcceptsTodayAsBirthDate() {
-        // Today is the latest valid birth date.
+    void acceptsTodayAsTheBirthDate() {
         LocalDate today = LocalDate.now();
         Author created = author(1, today, null);
+        when(repository.addIfNameAbsent(NAME, today, null))
+                .thenReturn(new AddResult(created, null, List.of()));
 
-        when(repository.addIfNameAbsent(
-                "Ahmed Hassan", today, null))
-                .thenReturn(new AuthorRepository.AddResult(
-                        created, null, List.of()));
-
-        AuthorService.CreationResult result =
-                service.addAuthor("Ahmed Hassan", today, null);
-
-        assertEquals(created, result.createdAuthor());
+        assertSame(created, service.addAuthor(NAME, today, null).createdAuthor());
     }
 
     @Test
-    void addAuthorRejectsFutureBirthDate() {
-        // A future birth date must fail before repository creation.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> service.addAuthor(
-                        "Ahmed Hassan", LocalDate.MAX, null));
-
-        verify(repository, never())
-                .addIfNameAbsent(any(), any(), any());
-    }
-
-    @Test
-    void confirmedCreationReturnsCreatedAuthor() {
-        // After confirmation, the service uses repository.add().
-        Author created = author(2, BIRTH_DATE, "Moroccan");
-
-        when(repository.add(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan"))
-                .thenReturn(new AuthorRepository.AddResult(
-                        created, null, List.of()));
-
-        AuthorService.CreationResult result =
-                service.createDifferentPerson(
-                        " Ahmed   Hassan ",
-                        BIRTH_DATE,
-                        " Moroccan ");
+    void bothCreationPathsRejectFutureBirthDates() {
+        LocalDate tomorrow = LocalDate.now().plusDays(1);
 
         assertAll(
-                () -> assertEquals(created, result.createdAuthor()),
-                () -> assertNull(result.reusedAuthor()),
-                () -> assertTrue(result.matches().isEmpty()));
+                () -> assertThrows(IllegalArgumentException.class, () -> service.addAuthor(NAME, tomorrow, null)),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> service.createDifferentPerson(NAME, tomorrow, null)));
 
-        verify(repository).add(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan");
-
-        verify(repository, never())
-                .addIfNameAbsent(any(), any(), any());
+        verifyNoInteractions(repository);
     }
 
     @Test
-    void confirmedCreationReturnsReusedAuthor() {
-        // Confirmation still allows the repository to apply the reuse rule.
-        Author existing = author(1, BIRTH_DATE, "Moroccan");
+    void findsAnAuthorById() {
+        when(repository.findById(1L)).thenReturn(KNOWN_AUTHOR);
 
-        when(repository.add(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan"))
-                .thenReturn(new AuthorRepository.AddResult(
-                        null, existing, List.of()));
-
-        AuthorService.CreationResult result =
-                service.createDifferentPerson(
-                        "Ahmed Hassan", BIRTH_DATE, "Moroccan");
-
-        assertAll(
-                () -> assertNull(result.createdAuthor()),
-                () -> assertEquals(existing, result.reusedAuthor()),
-                () -> assertTrue(result.matches().isEmpty()));
-    }
-
-    @Test
-    void confirmedCreationAcceptsNullOptionalDetails() {
-        // Confirmed creation also accepts missing optional details.
-        Author created = author(2, null, null);
-
-        when(repository.add("Ahmed Hassan", null, null))
-                .thenReturn(new AuthorRepository.AddResult(
-                        created, null, List.of()));
-
-        AuthorService.CreationResult result =
-                service.createDifferentPerson(
-                        "Ahmed Hassan", null, null);
-
-        assertEquals(created, result.createdAuthor());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", " ", "   ", "\t"})
-    void confirmedCreationConvertsBlankNationalityToNull(
-            String nationality) {
-
-        // Nationality normalization also applies after confirmation.
-        Author created = author(2, null, null);
-
-        when(repository.add("Ahmed Hassan", null, null))
-                .thenReturn(new AuthorRepository.AddResult(
-                        created, null, List.of()));
-
-        AuthorService.CreationResult result =
-                service.createDifferentPerson(
-                        "Ahmed Hassan", null, nationality);
-
-        assertEquals(created, result.createdAuthor());
-
-        verify(repository).add("Ahmed Hassan", null, null);
-    }
-
-    @Test
-    void confirmedCreationRejectsNullName() {
-        // Confirmation does not bypass required-name validation.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> service.createDifferentPerson(
-                        null, null, null));
-
-        verify(repository, never()).add(any(), any(), any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", " ", "   ", "\t", "\n", "\u00A0"})
-    void confirmedCreationRejectsBlankNames(String name) {
-        // Blank names remain invalid after confirmation.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> service.createDifferentPerson(
-                        name, null, null));
-
-        verify(repository, never()).add(any(), any(), any());
-    }
-
-    @Test
-    void confirmedCreationRejectsFutureBirthDate() {
-        // Confirmation does not bypass birth-date validation.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> service.createDifferentPerson(
-                        "Ahmed Hassan", LocalDate.MAX, null));
-
-        verify(repository, never()).add(any(), any(), any());
-    }
-
-    @Test
-    void findAuthorByIdReturnsExistingAuthor() {
-        // ID 1 is valid and identifies an existing author.
-        Author existing = author(1, BIRTH_DATE, "Moroccan");
-
-        when(repository.findById(1L)).thenReturn(existing);
-
-        Author actual = service.findAuthorById(1L);
-
-        assertEquals(existing, actual);
+        assertSame(KNOWN_AUTHOR, service.findAuthorById(1L));
     }
 
     @ParameterizedTest
     @ValueSource(longs = {-1, 0})
-    void findAuthorByIdRejectsNonPositiveIds(long id) {
-        // Zero and negative IDs are invalid.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> service.findAuthorById(id));
+    void rejectsNonPositiveIds(long id) {
+        assertThrows(IllegalArgumentException.class, () -> service.findAuthorById(id));
 
-        verify(repository, never()).findById(id);
+        verifyNoInteractions(repository);
     }
 
     @Test
-    void findAuthorByIdRejectsUnknownAuthor() {
-        // A positive ID can still refer to an author that does not exist.
+    void rejectsAnUnknownPositiveId() {
         when(repository.findById(99L)).thenReturn(null);
 
-        assertThrows(
-                NoSuchElementException.class,
-                () -> service.findAuthorById(99L));
+        assertThrows(NoSuchElementException.class, () -> service.findAuthorById(99L));
     }
 
     @Test
-    void addAuthorPropagatesRepositoryFailure() {
-        // Simulate a storage failure and check that it reaches the caller.
-        when(repository.addIfNameAbsent(
-                "Ahmed Hassan", null, null))
-                .thenThrow(new IllegalStateException(
-                        "Database unavailable"));
+    void propagatesRepositoryFailure() {
+        IllegalStateException failure = new IllegalStateException("Database unavailable");
+        when(repository.addIfNameAbsent(NAME, null, null)).thenThrow(failure);
 
-        assertThrows(
-                IllegalStateException.class,
-                () -> service.addAuthor(
-                        "Ahmed Hassan", null, null));
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> service.addAuthor(NAME, null, null)));
     }
 
-    // Build sample authors shared by the tests.
-    private static Author author(
-            long id,
-            LocalDate birthDate,
-            String nationality) {
-
-        return new Author.Builder()
-                .id(id)
-                .name("Ahmed Hassan")
-                .birthDate(birthDate)
-                .nationality(nationality)
-                .build();
+    private static Author author(long id, LocalDate birthDate, String nationality) {
+        return new Author.Builder().id(id).name(NAME).birthDate(birthDate).nationality(nationality).build();
     }
 }

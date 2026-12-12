@@ -2,16 +2,15 @@ package com.bookstore.catalog.repository.postgres;
 
 import com.bookstore.catalog.config.DatabaseConnection;
 import com.bookstore.catalog.model.Author;
-import com.bookstore.catalog.repository.AuthorRepository;
-
+import com.bookstore.catalog.model.Category;
+import com.bookstore.catalog.repository.AuthorRepository.AddResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
@@ -20,419 +19,249 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PostgresAuthorRepositoryTest {
 
-    private static final LocalDate BIRTH_DATE =
-            LocalDate.of(1980, 5, 10);
+    private static final String NAME = "Ahmed Hassan";
+    private static final String NATIONALITY = "Moroccan";
+    private static final LocalDate BIRTH_DATE = LocalDate.of(1980, 5, 10);
 
-    private DatabaseConnection databaseConnection;
+    private DatabaseConnection database;
     private PostgresAuthorRepository repository;
 
     @BeforeEach
     void setUp() throws SQLException {
-        // Read the password from the terminal environment.
-        String password = System.getenv("TEST_DB_PASSWORD");
-
-        if (password == null) {
-            throw new IllegalStateException(
-                    "Set TEST_DB_PASSWORD before running the tests");
-        }
-
-        databaseConnection = new DatabaseConnection(
-                "jdbc:postgresql://localhost:5432/catalog_test",
-                "postgres",
-                password);
-
-        repository = new PostgresAuthorRepository(
-                databaseConnection);
-
-        try (Connection connection =
-                     databaseConnection.getConnection()) {
-
-            // Check the database before deleting test data.
-            try (PreparedStatement statement =
-                         connection.prepareStatement(
-                                 "SELECT current_database()");
-                 ResultSet result = statement.executeQuery()) {
-
-                result.next();
-                assertEquals("catalog_test", result.getString(1));
-            }
-
-            // Give each test an empty database.
-            try (PreparedStatement statement =
-                         connection.prepareStatement("""
-                                 TRUNCATE TABLE books, categories, authors
-                                 RESTART IDENTITY
-                                 """)) {
-
-                statement.execute();
-            }
-        }
+        database = CatalogTestDatabase.reset();
+        repository = new PostgresAuthorRepository(database);
     }
 
-    @Test
-    void createsAuthorWhenNameDoesNotExist() {
-        // A new name should create an author with a generated ID.
-        AuthorRepository.AddResult result =
-                repository.addIfNameAbsent(
-                        "Ahmed Hassan", BIRTH_DATE, "Moroccan");
-
-        Author created = result.createdAuthor();
-
-        assertAll(
-                () -> assertNotNull(created),
-                () -> assertNull(result.reusedAuthor()),
-                () -> assertTrue(result.matches().isEmpty()));
-
-        assertAll(
-                () -> assertTrue(created.getId() > 0),
-                () -> assertEquals(
-                        "Ahmed Hassan", created.getName()),
-                () -> assertEquals(
-                        BIRTH_DATE, created.getBirthDate()),
-                () -> assertEquals(
-                        "Moroccan", created.getNationality()));
-
-        // Read it again to check that the transaction was committed.
+    @ParameterizedTest
+    @CsvSource(value = {"1980-05-10, Moroccan", "NULL, NULL"}, nullValues = "NULL")
+    void createsAndReadsBackAnAuthor(LocalDate birthDate, String nationality) {
+        Author created = assertCreated(repository.addIfNameAbsent(NAME, birthDate, nationality));
         Author saved = repository.findById(created.getId());
 
+        assertTrue(created.getId() > 0);
+        assertDetails(created, birthDate, nationality);
         assertNotNull(saved);
-
-        assertAll(
-                () -> assertEquals(created.getId(), saved.getId()),
-                () -> assertEquals(
-                        created.getName(), saved.getName()),
-                () -> assertEquals(
-                        created.getBirthDate(), saved.getBirthDate()),
-                () -> assertEquals(
-                        created.getNationality(), saved.getNationality()));
-
+        assertEquals(created.getId(), saved.getId());
+        assertDetails(saved, birthDate, nationality);
         assertEquals(1, repository.findAll().size());
     }
 
     @Test
-    void savesAuthorWithoutOptionalDetails() {
-        // Missing optional details should be stored as SQL NULL.
-        Author created = repository.addIfNameAbsent(
-                "Ahmed Hassan", null, null).createdAuthor();
-
-        Author saved = repository.findById(created.getId());
-
-        assertNotNull(saved);
-        assertNull(saved.getBirthDate());
-        assertNull(saved.getNationality());
-    }
-
-    @Test
-    void findsNameIgnoringCaseAndWhitespace() throws SQLException {
-        Author created = repository.addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan")
-                .createdAuthor();
-
-        // Simulate an older record containing repeated spaces.
-        try (Connection connection =
-                     databaseConnection.getConnection();
-             PreparedStatement statement =
-                     connection.prepareStatement(
-                             "UPDATE authors SET name = ? WHERE id = ?")) {
-
+    void findsAnOlderNameIgnoringCaseAndExtraSpaces() throws SQLException {
+        Author author = createAuthor();
+        try (Connection connection = database.getConnection();
+             PreparedStatement statement = connection.prepareStatement("UPDATE authors SET name = ? WHERE id = ?")) {
             statement.setString(1, "  Ahmed    Hassan  ");
-            statement.setLong(2, created.getId());
+            statement.setLong(2, author.getId());
             statement.executeUpdate();
         }
 
-        // The service supplies an already normalized search name.
-        List<Author> matches =
-                repository.findByName("ahmed hassan");
-
-        assertEquals(1, matches.size());
-        assertEquals(created.getId(), matches.get(0).getId());
+        assertEquals(List.of(author.getId()), ids(repository.findByName("ahmed hassan")));
     }
 
-    @Test
-    void reusesMatchingAuthorWithoutBooks() {
-        Author first = repository.addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan")
-                .createdAuthor();
+    @ParameterizedTest
+    @CsvSource(value = {"1980-05-10, Moroccan, moroccan", "NULL, NULL, NULL"}, nullValues = "NULL")
+    void reusesABooklessAuthorWithMatchingDetails(
+            LocalDate birthDate, String storedNationality, String submittedNationality) {
+        Author existing = repository.addIfNameAbsent(NAME, birthDate, storedNationality).createdAuthor();
 
-        // Nationality comparison should ignore capitalization.
-        AuthorRepository.AddResult result =
-                repository.addIfNameAbsent(
-                        "Ahmed Hassan", BIRTH_DATE, "moroccan");
+        AddResult result = repository.addIfNameAbsent(NAME, birthDate, submittedNationality);
 
-        assertNull(result.createdAuthor());
-        assertNotNull(result.reusedAuthor());
-        assertTrue(result.matches().isEmpty());
-
-        // Reuse keeps the original ID and does not insert another row.
-        assertEquals(first.getId(), result.reusedAuthor().getId());
+        assertReused(existing, result);
         assertEquals(1, repository.findAll().size());
     }
 
     @Test
-    void reusesAuthorWhenOptionalDetailsAreMissing() {
-        Author first = repository.addIfNameAbsent(
-                "Ahmed Hassan", null, null).createdAuthor();
+    void reusesAnAuthorOnceAnotherConnectionCommits() throws SQLException {
+        List<Author> beforeCommit;
+        try (Connection writer = database.getConnection();
+             PreparedStatement insert = writer.prepareStatement("INSERT INTO authors (name) VALUES (?)")) {
+            writer.setAutoCommit(false);
+            insert.setString(1, NAME);
+            insert.executeUpdate();
 
-        // Two missing dates and nationalities count as matching.
-        AuthorRepository.AddResult result =
-                repository.addIfNameAbsent(
-                        "Ahmed Hassan", null, null);
+            beforeCommit = repository.findByName(NAME);
+            writer.commit();
+        }
 
-        assertNull(result.createdAuthor());
-        assertNotNull(result.reusedAuthor());
-        assertTrue(result.matches().isEmpty());
+        List<Author> afterCommit = repository.findByName(NAME);
 
-        assertEquals(first.getId(), result.reusedAuthor().getId());
-        assertEquals(1, repository.findAll().size());
-    }
-
-    @Test
-    void returnsMatchesWhenBirthDateDiffers() {
-        Author first = repository.addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan")
-                .createdAuthor();
-
-        // Different details prevent automatic reuse, even without books.
-        AuthorRepository.AddResult result =
-                repository.addIfNameAbsent(
-                        "Ahmed Hassan",
-                        BIRTH_DATE.plusYears(1),
-                        "Moroccan");
-
-        assertNull(result.createdAuthor());
-        assertNull(result.reusedAuthor());
-        assertEquals(1, result.matches().size());
-
-        assertEquals(first.getId(), result.matches().get(0).getId());
-        assertEquals(1, repository.findAll().size());
-    }
-
-    @Test
-    void returnsMatchesWhenNationalityDiffers() {
-        Author first = repository.addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan")
-                .createdAuthor();
-
-        // A different nationality also prevents automatic reuse.
-        AuthorRepository.AddResult result =
-                repository.addIfNameAbsent(
-                        "Ahmed Hassan", BIRTH_DATE, "Egyptian");
-
-        assertNull(result.createdAuthor());
-        assertNull(result.reusedAuthor());
-        assertEquals(1, result.matches().size());
-
-        assertEquals(first.getId(), result.matches().get(0).getId());
-        assertEquals(1, repository.findAll().size());
-    }
-
-    @Test
-    void returnsMatchesWhenExistingDetailsAreUnknown() {
-        Author first = repository.addIfNameAbsent(
-                "Ahmed Hassan", null, null).createdAuthor();
-
-        // Known input details do not match missing stored details.
-        AuthorRepository.AddResult result =
-                repository.addIfNameAbsent(
-                        "Ahmed Hassan", BIRTH_DATE, "Moroccan");
-
-        assertNull(result.createdAuthor());
-        assertNull(result.reusedAuthor());
-        assertEquals(1, result.matches().size());
-        assertEquals(first.getId(), result.matches().get(0).getId());
-
-        // The existing record must remain unchanged.
-        Author saved = repository.findById(first.getId());
-
-        assertNull(saved.getBirthDate());
-        assertNull(saved.getNationality());
-        assertEquals(1, repository.findAll().size());
-    }
-
-    @Test
-    void returnsMatchesWhenAuthorHasOneBook() throws SQLException {
-        Author first = repository.addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan")
-                .createdAuthor();
-
-        addBook(first.getId());
-
-        // One book is enough to prevent automatic reuse.
-        AuthorRepository.AddResult result =
-                repository.addIfNameAbsent(
-                        "Ahmed Hassan", BIRTH_DATE, "Moroccan");
-
-        assertNull(result.createdAuthor());
-        assertNull(result.reusedAuthor());
-        assertEquals(1, result.matches().size());
-
-        assertEquals(first.getId(), result.matches().get(0).getId());
-        assertEquals(1, repository.findAll().size());
-    }
-
-    @Test
-    void confirmedCreationCreatesDifferentPerson()
-            throws SQLException {
-
-        Author first = repository.addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan")
-                .createdAuthor();
-
-        addBook(first.getId());
-
-        // Confirmation allows another author with identical details.
-        AuthorRepository.AddResult result = repository.add(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan");
-
-        assertNotNull(result.createdAuthor());
-        assertNull(result.reusedAuthor());
-        assertTrue(result.matches().isEmpty());
-
-        assertNotEquals(
-                first.getId(), result.createdAuthor().getId());
-
-        assertEquals(2, repository.findAll().size());
-    }
-
-    @Test
-    void confirmedCreationAllowsDifferentDetailsWithoutBooks() {
-        Author first = repository.addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan")
-                .createdAuthor();
-
-        // Different details prevent reuse, so confirmation creates a row.
-        AuthorRepository.AddResult result = repository.add(
-                "Ahmed Hassan", BIRTH_DATE, "Egyptian");
-
-        assertNotNull(result.createdAuthor());
-        assertNull(result.reusedAuthor());
-        assertTrue(result.matches().isEmpty());
-
-        assertNotEquals(
-                first.getId(), result.createdAuthor().getId());
-
-        assertEquals(2, repository.findAll().size());
-    }
-
-    @Test
-    void confirmedCreationStillAppliesReuseRule() {
-        Author first = repository.addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan")
-                .createdAuthor();
-
-        // Matching details and no books still cause reuse after confirmation.
-        AuthorRepository.AddResult result = repository.add(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan");
-
-        assertNull(result.createdAuthor());
-        assertNotNull(result.reusedAuthor());
-        assertTrue(result.matches().isEmpty());
-
-        assertEquals(first.getId(), result.reusedAuthor().getId());
+        assertTrue(beforeCommit.isEmpty());
+        assertEquals(1, afterCommit.size());
+        assertReused(afterCommit.get(0), repository.addIfNameAbsent(NAME, null, null));
         assertEquals(1, repository.findAll().size());
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void returnsBothAuthorsWhenNeitherHasBooks(boolean confirmed)
-            throws SQLException {
+    @CsvSource({"1981-05-10, Moroccan", "1980-05-10, Egyptian"})
+    void returnsACandidateWhenEitherDetailDiffers(LocalDate birthDate, String nationality) {
+        Author existing = createAuthor();
 
-        try (Connection connection = databaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement("""
-                     INSERT INTO authors (id, name) OVERRIDING SYSTEM VALUE
-                     VALUES (27, 'Ahmed Hassan'), (12, 'Ahmed Hassan')
-                     """)) {
-            statement.executeUpdate();
-        }
+        assertCandidates(repository.addIfNameAbsent(NAME, birthDate, nationality), existing.getId());
+        assertEquals(1, repository.findAll().size());
+    }
 
-        AuthorRepository.AddResult result = confirmed
-                ? repository.add("Ahmed Hassan", null, null)
-                : repository.addIfNameAbsent("Ahmed Hassan", null, null);
+    @Test
+    void returnsAnAuthorWithUnknownDetailsWithoutOverwritingThem() {
+        Author existing = repository.addIfNameAbsent(NAME, null, null).createdAuthor();
 
-        assertNull(result.createdAuthor());
-        assertNull(result.reusedAuthor());
-        assertEquals(List.of(12L, 27L),
-                result.matches().stream().map(Author::getId).toList());
+        assertCandidates(repository.addIfNameAbsent(NAME, BIRTH_DATE, NATIONALITY), existing.getId());
+
+        Author saved = repository.findById(existing.getId());
+        assertNull(saved.getBirthDate());
+        assertNull(saved.getNationality());
+        assertEquals(1, repository.findAll().size());
+    }
+
+    @Test
+    void returnsAMatchingAuthorWithABookAsACandidate() throws SQLException {
+        Author existing = createAuthor();
+        addBook(existing.getId());
+
+        assertCandidates(repository.addIfNameAbsent(NAME, BIRTH_DATE, NATIONALITY), existing.getId());
+        assertEquals(1, repository.findAll().size());
+    }
+
+    @Test
+    void confirmedRequestCreatesAnotherAuthorWhenTheExistingAuthorHasABook() throws SQLException {
+        Author existing = createAuthor();
+        addBook(existing.getId());
+
+        Author created = assertCreated(repository.add(NAME, BIRTH_DATE, NATIONALITY));
+
+        assertNotEquals(existing.getId(), created.getId());
         assertEquals(2, repository.findAll().size());
     }
 
     @Test
-    void returnsAllMatchingAuthorsOrderedById()
-            throws SQLException {
+    void reusesOnlyTheBooklessAuthorAmongSameNameMatches() throws SQLException {
+        Author authorWithBook = createAuthor();
+        addBook(authorWithBook.getId());
+        Author booklessAuthor = assertCreated(repository.add(NAME, BIRTH_DATE, NATIONALITY));
 
-        Author first = repository.addIfNameAbsent(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan")
-                .createdAuthor();
-
-        addBook(first.getId());
-
-        Author second = repository.add(
-                "Ahmed Hassan", BIRTH_DATE, "Moroccan")
-                .createdAuthor();
-
-        // Searching returns both records, ordered by ID.
-        List<Author> matches =
-                repository.findByName("Ahmed Hassan");
-
-        assertEquals(2, matches.size());
-        assertEquals(first.getId(), matches.get(0).getId());
-        assertEquals(second.getId(), matches.get(1).getId());
+        assertReused(booklessAuthor, repository.addIfNameAbsent(NAME, BIRTH_DATE, NATIONALITY));
+        assertEquals(2, repository.findAll().size());
     }
 
     @Test
-    void returnsNullForUnknownId() {
-        // Missing records are represented by null at repository level.
+    void confirmedRequestCreatesAnotherAuthorWithDifferentDetails() {
+        Author existing = createAuthor();
+
+        Author created = assertCreated(repository.add(NAME, BIRTH_DATE, "Egyptian"));
+
+        assertNotEquals(existing.getId(), created.getId());
+        assertEquals(2, repository.findAll().size());
+    }
+
+    @Test
+    void confirmedRequestStillReusesTheOnlyEligibleAuthor() {
+        Author existing = createAuthor();
+
+        assertReused(existing, repository.add(NAME, BIRTH_DATE, NATIONALITY));
+        assertEquals(1, repository.findAll().size());
+    }
+
+    @Test
+    void firstRequestReturnsBothEligibleAuthors() throws SQLException {
+        insertAmbiguousAuthors();
+
+        assertCandidates(repository.addIfNameAbsent(NAME, null, null), 12L, 27L);
+        assertEquals(2, repository.findAll().size());
+    }
+
+    @Test
+    void confirmedRequestStillReturnsBothEligibleAuthors() throws SQLException {
+        insertAmbiguousAuthors();
+
+        assertCandidates(repository.add(NAME, null, null), 12L, 27L);
+        assertEquals(2, repository.findAll().size());
+    }
+
+    @Test
+    void returnsSameNameAuthorsInIdOrder() throws SQLException {
+        Author first = createAuthor();
+        addBook(first.getId());
+        Author second = repository.add(NAME, BIRTH_DATE, NATIONALITY).createdAuthor();
+
+        assertEquals(List.of(first.getId(), second.getId()), ids(repository.findByName(NAME)));
+    }
+
+    @Test
+    void returnsNullForAnUnknownId() {
         assertNull(repository.findById(999L));
     }
 
     @Test
-    void returnsEmptyListsWhenDatabaseIsEmpty() {
-        // An empty database should produce empty lists.
+    void returnsEmptyListsWhenStorageIsEmpty() {
         assertTrue(repository.findAll().isEmpty());
         assertTrue(repository.findByName("Unknown").isEmpty());
     }
 
+    @Test
+    void leavesExistingRowsWhenAnInsertFails() {
+        Author existing = createAuthor();
+
+        assertThrows(IllegalStateException.class, () -> repository.add(" ", null, null));
+
+        assertEquals(List.of(existing.getId()), ids(repository.findAll()));
+    }
+
+    private Author createAuthor() {
+        return repository.addIfNameAbsent(NAME, BIRTH_DATE, NATIONALITY).createdAuthor();
+    }
+
     private void addBook(long authorId) throws SQLException {
-        // Create the category required by the book's foreign key.
-        try (Connection connection =
-                     databaseConnection.getConnection()) {
-
-            long categoryId;
-
-            try (PreparedStatement statement =
-                         connection.prepareStatement("""
-                                 INSERT INTO categories (name)
-                                 VALUES (?)
-                                 RETURNING id
-                                 """)) {
-
-                statement.setString(1, "Science");
-
-                try (ResultSet result = statement.executeQuery()) {
-                    result.next();
-                    categoryId = result.getLong("id");
-                }
-            }
-
-            // Associate one book with the author being tested.
-            try (PreparedStatement statement =
-                         connection.prepareStatement("""
-                                 INSERT INTO books (
-                                     title,
-                                     author_id,
-                                     category_id,
-                                     price_in_centimes
-                                 )
-                                 VALUES (?, ?, ?, ?)
-                                 """)) {
-
-                statement.setString(1, "Test Book");
-                statement.setLong(2, authorId);
-                statement.setLong(3, categoryId);
-                statement.setLong(4, 12000L);
-
-                statement.executeUpdate();
-            }
+        Category category = new PostgresCategoryRepository(database).add("Science");
+        try (Connection connection = database.getConnection();
+             PreparedStatement statement = connection.prepareStatement("""
+                     INSERT INTO books (title, author_id, category_id, price_in_centimes)
+                     VALUES ('Test Book', ?, ?, 12000)
+                     """)) {
+            statement.setLong(1, authorId);
+            statement.setLong(2, category.getId());
+            statement.executeUpdate();
         }
+    }
+
+    private void insertAmbiguousAuthors() throws SQLException {
+        try (Connection connection = database.getConnection();
+             PreparedStatement statement = connection.prepareStatement("""
+                     INSERT INTO authors (id, name) OVERRIDING SYSTEM VALUE
+                     VALUES (27, ?), (12, ?)
+                     """)) {
+            statement.setString(1, NAME);
+            statement.setString(2, NAME);
+            statement.executeUpdate();
+        }
+    }
+
+    private static Author assertCreated(AddResult result) {
+        assertNotNull(result.createdAuthor());
+        assertNull(result.reusedAuthor());
+        assertTrue(result.matches().isEmpty());
+        return result.createdAuthor();
+    }
+
+    private static void assertReused(Author expected, AddResult result) {
+        assertNull(result.createdAuthor());
+        assertNotNull(result.reusedAuthor());
+        assertEquals(expected.getId(), result.reusedAuthor().getId());
+        assertTrue(result.matches().isEmpty());
+    }
+
+    private static void assertCandidates(AddResult result, Long... expectedIds) {
+        assertNull(result.createdAuthor());
+        assertNull(result.reusedAuthor());
+        assertEquals(List.of(expectedIds), ids(result.matches()));
+    }
+
+    private static void assertDetails(Author author, LocalDate birthDate, String nationality) {
+        assertEquals(NAME, author.getName());
+        assertEquals(birthDate, author.getBirthDate());
+        assertEquals(nationality, author.getNationality());
+    }
+
+    private static List<Long> ids(List<Author> authors) {
+        return authors.stream().map(Author::getId).toList();
     }
 }
