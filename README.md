@@ -55,7 +55,7 @@ and looks up existing names without regard to case.
   candidates. If the caller confirms that this is a different person, Catalog
   checks again and creates a new author if there is still no eligible record.
 
-The [author creation log](docs/author-creation-log.md) summarizes the outcomes
+The [author creation log](docs/creation-log.md) summarizes the outcomes
 in one table.
 
 ## Key features
