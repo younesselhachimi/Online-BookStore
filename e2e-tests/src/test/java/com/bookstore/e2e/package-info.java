@@ -1,2 +1,2 @@
-/** Automated tests belong here. No tests implemented yet. */
+/** End-to-end HTTP checks using real services and isolated Testcontainers databases. */
 package com.bookstore.e2e;
