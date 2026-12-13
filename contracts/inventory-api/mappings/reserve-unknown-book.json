@@ -1,0 +1,16 @@
+{
+  "name": "reserve-unknown-book",
+  "request": {
+    "method": "POST",
+    "url": "/internal/reservations",
+    "bodyPatterns": [{"equalToJson": {"orderId": 103, "items": [{"bookId": 999, "quantity": 1}]}}]
+  },
+  "response": {
+    "status": 404,
+    "headers": {"Content-Type": "application/json"},
+    "jsonBody": {"code": "STOCK_NOT_FOUND"}
+  },
+  "metadata": {
+    "given": {"stock": [], "reservations": []}
+  }
+}

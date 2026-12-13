@@ -1,0 +1,18 @@
+{
+  "name": "confirm-held",
+  "request": {
+    "method": "PUT",
+    "url": "/internal/reservations/105/confirm"
+  },
+  "response": {
+    "status": 200,
+    "headers": {"Content-Type": "application/json"},
+    "jsonBody": {"orderId": 105, "status": "CONFIRMED"}
+  },
+  "metadata": {
+    "given": {
+      "stock": [{"bookId": 7, "onHand": 5}],
+      "reservations": [{"orderId": 105, "items": [{"bookId": 7, "quantity": 2}]}]
+    }
+  }
+}

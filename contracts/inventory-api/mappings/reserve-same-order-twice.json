@@ -1,0 +1,19 @@
+{
+  "name": "reserve-same-order-twice",
+  "request": {
+    "method": "POST",
+    "url": "/internal/reservations",
+    "bodyPatterns": [{"equalToJson": {"orderId": 104, "items": [{"bookId": 7, "quantity": 1}]}}]
+  },
+  "response": {
+    "status": 409,
+    "headers": {"Content-Type": "application/json"},
+    "jsonBody": {"code": "DUPLICATE_ID"}
+  },
+  "metadata": {
+    "given": {
+      "stock": [{"bookId": 7, "onHand": 5}],
+      "reservations": [{"orderId": 104, "items": [{"bookId": 7, "quantity": 1}]}]
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "confirm-unknown-order",
+  "request": {
+    "method": "PUT",
+    "url": "/internal/reservations/999/confirm"
+  },
+  "response": {
+    "status": 404,
+    "headers": {"Content-Type": "application/json"},
+    "jsonBody": {"code": "RESERVATION_NOT_FOUND"}
+  },
+  "metadata": {
+    "given": {"stock": [], "reservations": []}
+  }
+}

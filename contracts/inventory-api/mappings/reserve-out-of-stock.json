@@ -1,0 +1,16 @@
+{
+  "name": "reserve-out-of-stock",
+  "request": {
+    "method": "POST",
+    "url": "/internal/reservations",
+    "bodyPatterns": [{"equalToJson": {"orderId": 102, "items": [{"bookId": 8, "quantity": 3}]}}]
+  },
+  "response": {
+    "status": 409,
+    "headers": {"Content-Type": "application/json"},
+    "jsonBody": {"code": "OUT_OF_STOCK"}
+  },
+  "metadata": {
+    "given": {"stock": [{"bookId": 8, "onHand": 1}], "reservations": []}
+  }
+}

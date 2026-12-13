@@ -1,0 +1,16 @@
+{
+  "name": "reserve-held",
+  "request": {
+    "method": "POST",
+    "url": "/internal/reservations",
+    "bodyPatterns": [{"equalToJson": {"orderId": 101, "items": [{"bookId": 7, "quantity": 2}]}}]
+  },
+  "response": {
+    "status": 200,
+    "headers": {"Content-Type": "application/json"},
+    "jsonBody": {"orderId": 101, "status": "HELD"}
+  },
+  "metadata": {
+    "given": {"stock": [{"bookId": 7, "onHand": 5}], "reservations": []}
+  }
+}
