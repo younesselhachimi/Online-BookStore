@@ -97,24 +97,6 @@ jobs:
           done
           docker logout ghcr.io
 
-      - name: Check that a demo machine is configured
-        if: env.SKIP != 'true'
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          missing=""
-          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
-            [ -n "${!name}" ] || missing="$missing $name"
-          done
-          if [ -n "$missing" ]; then
-            echo "::notice::No demo machine is configured (missing secrets:$missing). The images are verified and published; deployment is skipped."
-            echo "Deployment skipped: no demo machine is configured (missing secrets:$missing)." >> "$GITHUB_STEP_SUMMARY"
-            echo "SKIP=true" >> "$GITHUB_ENV"
-          fi
-
       - name: Check out the deployment script of this commit
         if: env.SKIP != 'true'
         uses: actions/checkout@v7
@@ -131,6 +113,26 @@ jobs:
           main="$(git ls-remote "$REPO_URL" refs/heads/main | cut -f1)"
           if [ "$main" != "$SHA" ]; then
             echo "::notice::main advanced to $main while this run was checking. Skipping $SHA."
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          fi
+
+      # Until a demo machine and its SSH secrets exist, skip with a notice
+      # instead of failing every push. Deployment starts by itself once they are set.
+      - name: Check that a demo machine is configured
+        if: env.SKIP != 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          missing=""
+          [ -n "$DEPLOY_HOST" ]        || missing="$missing DEPLOY_HOST"
+          [ -n "$DEPLOY_USER" ]        || missing="$missing DEPLOY_USER"
+          [ -n "$DEPLOY_SSH_KEY" ]     || missing="$missing DEPLOY_SSH_KEY"
+          [ -n "$DEPLOY_KNOWN_HOSTS" ] || missing="$missing DEPLOY_KNOWN_HOSTS"
+          if [ -n "$missing" ]; then
+            echo "::notice::No demo machine configured (missing secrets:$missing). Deployment skipped."
             echo "SKIP=true" >> "$GITHUB_ENV"
           fi
 
