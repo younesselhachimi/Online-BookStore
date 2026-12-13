@@ -44,8 +44,10 @@ public final class CatalogController {
                 });
         searchButton.setOnAction(event -> loadBooks());
         search.setOnAction(event -> loadBooks());
-        authors.setOnAction(event -> onFilterChanged());
-        categories.setOnAction(event -> onFilterChanged());
+        // React to the selected value itself, not to the dropdown's action event: the category
+        // dropdown is only a model for the category list and, not being displayed, fires no action.
+        authors.valueProperty().addListener((observable, before, after) -> onFilterChanged());
+        categories.valueProperty().addListener((observable, before, after) -> onFilterChanged());
         clearFilters.setOnAction(event -> resetFilters());
         reload.setOnAction(event -> loadCatalog());
         details.setOnAction(event -> showSelectedBook());
@@ -60,6 +62,9 @@ public final class CatalogController {
     }
 
     public Parent getView() { return view; }
+
+    /** Shows an "Add to cart" button on each card; the book is selected before the action runs. */
+    public void setOnAddToCart(Consumer<BookResponse> action) { view.setOnAddToCart(action); }
 
     public ReadOnlyObjectProperty<BookResponse> selectedBookProperty() {
         return table.getSelectionModel().selectedItemProperty();
@@ -88,9 +93,8 @@ public final class CatalogController {
         String title = search.getText(); // Capture controls on the JavaFX application thread.
         Long authorId = selectedAuthorId();
         Long categoryId = selectedCategoryId();
-        table.getItems().clear();
-        cover.clear();
-        table.setPlaceholder(new Label("Loading books…"));
+        // Keep the current books on screen (dimmed) until the new ones arrive: no flicker.
+        if (table.getItems().isEmpty()) table.setPlaceholder(new Label("Loading books…"));
         runRequest(() -> catalog.listBooks(title, authorId, categoryId), books -> {
             table.getItems().setAll(books);
             if (books.isEmpty()) {
@@ -175,6 +179,7 @@ public final class CatalogController {
         clearFilters.setDisable(value);
         reload.setDisable(value);
         table.setDisable(value);
+        view.setLoading(value);
         updateDetailsButton();
     }
 

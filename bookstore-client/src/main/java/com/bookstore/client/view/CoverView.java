@@ -108,6 +108,17 @@ public final class CoverView extends StackPane {
         }
     }
 
+    /** A cached cover image for small thumbnails, or null when there is no usable reference. */
+    static Image thumbnail(String reference) {
+        if (reference == null || reference.isBlank()) return null;
+        try {
+            String location = resolveLocation(reference.strip());
+            return location == null ? null : cached(location);
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+
     private static Image cached(String location) {
         Image image = CACHE.get(location);
         if (image == null || image.isError()) {
