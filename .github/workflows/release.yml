@@ -1,0 +1,159 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+
+permissions:
+  contents: read
+
+jobs:
+  installers:
+    name: JavaFX ${{ matrix.type }} installer
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            type: msi
+            options: --win-menu --win-shortcut --win-dir-chooser
+          - os: macos-latest
+            type: dmg
+            options: ''
+          - os: ubuntu-latest
+            type: deb
+            options: --linux-shortcut
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: |
+            pom.xml
+            bookstore-client/pom.xml
+
+      - name: Install WiX Toolset 3
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install wixtoolset --version 3.14.1 --no-progress -y
+          Add-Content $env:GITHUB_PATH "${env:ProgramFiles(x86)}\WiX Toolset v3.14\bin"
+
+      - name: Install Debian packaging tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y fakeroot
+
+      - name: Package the client
+        run: mvn --batch-mode --no-transfer-progress -pl bookstore-client -am package -DskipTests
+
+      - name: Build the installer
+        shell: bash
+        env:
+          TYPE: ${{ matrix.type }}
+          OPTIONS: ${{ matrix.options }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cp bookstore-client/target/bookstore-client.jar bookstore-client/target/installer-input/
+          jpackage \
+            --type "$TYPE" \
+            --input bookstore-client/target/installer-input \
+            --main-jar bookstore-client.jar \
+            --main-class com.bookstore.client.Launcher \
+            --name "Online Bookstore" \
+            --app-version "$version" \
+            --vendor "Online Bookstore team" \
+            --dest dist \
+            $OPTIONS
+          ls -l dist
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ matrix.type }}
+          path: dist/*
+          if-no-files-found: error
+
+  stack:
+    name: Self-contained Compose file
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Generate docker-compose.yml
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          python -m pip install --quiet pyyaml
+          mkdir dist
+          python scripts/release_compose.py --owner "$OWNER" --tag "$GITHUB_REF_NAME" --out dist/docker-compose.yml
+          cp .env.example dist/.env.example
+          docker compose -f dist/docker-compose.yml --env-file dist/.env.example config --quiet
+
+      - name: Upload the Compose files
+        uses: actions/upload-artifact@v7
+        with:
+          name: stack
+          path: |
+            dist/docker-compose.yml
+            dist/.env.example
+          include-hidden-files: true
+          if-no-files-found: error
+
+  release:
+    name: Publish the GitHub Release
+    needs: [installers, stack]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download the release files
+        uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<EOF
+          ## Run the full system
+
+          1. Download \`docker-compose.yml\` and \`.env.example\` into one folder.
+          2. Copy \`.env.example\` to \`.env\` and choose your own passwords.
+          3. Start the stack: \`docker compose up --wait\`
+          4. Install the JavaFX client for your system and open **Online Bookstore**.
+
+          The stack uses the service images tagged \`${GITHUB_REF_NAME}\` on GitHub Container Registry and starts with a demo catalogue. The Gateway listens on \`http://localhost:8080\`.
+          EOF
+          ls -la release
+          gh release create "$GITHUB_REF_NAME" release/* release/.env.example \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Online Bookstore $GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --verify-tag
