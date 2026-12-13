@@ -1,0 +1,6 @@
+# Send only the packaged application and its runtime dependencies.
+**
+!target/
+!target/auth-service.jar
+!target/dependency/
+!target/dependency/*.jar
