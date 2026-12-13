@@ -2,62 +2,41 @@ package com.bookstore.client.controller;
 
 import com.bookstore.client.adapter.CentimePrice;
 import com.bookstore.client.adapter.MadPriceAdapter;
-import com.bookstore.client.api.CatalogApi;
+import com.bookstore.client.api.CatalogClient;
+import com.bookstore.client.view.AdminBooksView;
 import com.bookstore.client.api.GatewayClient.GatewayException;
 import com.bookstore.client.model.*;
 import javafx.concurrent.Task;
-import javafx.geometry.Insets;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.VBox;
-import javafx.util.StringConverter;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.Callable;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 public final class AdminBooksController {
-    private final CatalogApi catalog;
+    private final CatalogClient catalog;
     private final ClientSession session;
-    private final ComboBox<BookResponse> books = new ComboBox<>();
-    private final ComboBox<AuthorResponse> authors = new ComboBox<>();
-    private final ComboBox<CategoryResponse> categories = new ComboBox<>();
-    private final TextField title = new TextField();
-    private final TextField price = new TextField();
-    private final TextField cover = new TextField();
-    private final Button newBook = new Button("New book");
-    private final Button create = new Button("Create");
-    private final Button update = new Button("Save changes");
-    private final Button reload = new Button("Reload");
-    private final Button signOut = new Button("Sign out");
-    private final Label status = new Label();
-    private final VBox form;
-    private final VBox view;
+    private final AdminBooksView view = new AdminBooksView();
+    private final ComboBox<BookResponse> books = view.getBooks();
+    private final ComboBox<AuthorResponse> authors = view.getAuthors();
+    private final ComboBox<CategoryResponse> categories = view.getCategories();
+    private final TextField title = view.getTitle();
+    private final TextField price = view.getPrice();
+    private final TextField cover = view.getCover();
+    private final Button newBook = view.getNewBook();
+    private final Button create = view.getCreate();
+    private final Button update = view.getUpdate();
+    private final Button reload = view.getReload();
+    private final Button signOut = view.getSignOut();
+    private final Label status = view.getStatus();
     private boolean busy;
     private boolean active = true;
 
-    public AdminBooksController(CatalogApi catalog, ClientSession session, BiConsumer<Button, Label> logout) {
+    public AdminBooksController(CatalogClient catalog, ClientSession session, Runnable logout) {
         this.catalog = catalog;
         this.session = session;
-        books.setPromptText("Select a book to edit");
-        authors.setPromptText("Select an author");
-        categories.setPromptText("Select a category");
-        books.setMaxWidth(Double.MAX_VALUE);
-        authors.setMaxWidth(Double.MAX_VALUE);
-        categories.setMaxWidth(Double.MAX_VALUE);
-        price.setPromptText("Example: 120.50");
-        cover.setPromptText("Optional cover reference");
-        books.setConverter(new StringConverter<>() {
-            @Override public String toString(BookResponse book) {
-                return book == null ? "" : book.id() + " — " + book.title();
-            }
-            @Override public BookResponse fromString(String text) {
-                throw new UnsupportedOperationException("Book selection is not editable");
-            }
-        });
         books.valueProperty().addListener((observable, previous, selected) -> {
             if (selected != null) fillForm(selected);
             updateButtons();
@@ -66,13 +45,12 @@ public final class AdminBooksController {
         create.setOnAction(event -> save(false));
         update.setOnAction(event -> save(true));
         reload.setOnAction(event -> loadFormChoices());
-        signOut.setOnAction(event -> { active = false; logout.accept(signOut, status); });
-        status.setWrapText(true);
-        form = new VBox(8, books, new HBox(8, newBook, reload), new Label("Title"), title,
-                new Label("Author"), authors, new Label("Category"), categories,
-                new Label("Price (MAD)"), price, new Label("Cover reference"), cover, new HBox(8, create, update));
-        view = new VBox(12, new Label("Manage books"), form, signOut, status);
-        view.setPadding(new Insets(24));
+        signOut.setOnAction(event -> {
+            active = false;
+            signOut.setDisable(true);
+            status.setText("Signing out...");
+            logout.run();
+        });
         updateButtons();
     }
 
@@ -150,7 +128,7 @@ public final class AdminBooksController {
 
     private void setBusy(boolean value, boolean writing) {
         busy = value;
-        form.setDisable(value);
+        view.setFormDisabled(value);
         signOut.setDisable(value && writing); // Do not leave while a save may still be committing.
         updateButtons();
     }
