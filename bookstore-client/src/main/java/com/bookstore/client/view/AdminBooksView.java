@@ -14,6 +14,8 @@ public final class AdminBooksView extends VBox {
     private final TextField title = new TextField();
     private final TextField price = new TextField();
     private final TextField cover = new TextField();
+    private final Button addAuthor = new Button("Add author");
+    private final Button addCategory = new Button("Add category");
     private final Button newBook = new Button("New book");
     private final Button create = new Button("Create");
     private final Button update = new Button("Save changes");
@@ -42,7 +44,7 @@ public final class AdminBooksView extends VBox {
         });
         status.setWrapText(true);
         form = new VBox(8, books, new HBox(8, newBook, reload), new Label("Title"), title,
-                new Label("Author"), authors, new Label("Category"), categories,
+                new Label("Author"), new HBox(8, authors, addAuthor), new Label("Category"), new HBox(8, categories, addCategory),
                 new Label("Price (MAD)"), price, new Label("Cover reference"), cover, new HBox(8, create, update));
         getChildren().addAll(new Label("Manage books"), form, signOut, status);
         setPadding(new Insets(24));
@@ -54,6 +56,8 @@ public final class AdminBooksView extends VBox {
     public TextField getTitle() { return title; }
     public TextField getPrice() { return price; }
     public TextField getCover() { return cover; }
+    public Button getAddAuthor() { return addAuthor; }
+    public Button getAddCategory() { return addCategory; }
     public Button getNewBook() { return newBook; }
     public Button getCreate() { return create; }
     public Button getUpdate() { return update; }
