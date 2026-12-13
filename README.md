@@ -70,4 +70,10 @@ The purchase scenario (register, buy two books, check stock) runs against the ru
 
 ## Technologies
 
-Java 17, Maven, JavaFX, PostgreSQL, MySQL, Gson, JUnit 5, Mockito, WireMock, Testcontainers, Docker Compose, GitHub Actions, GitHub Container Registry.
+| Area | Tools |
+| --- | --- |
+| Language and build | ![Java 17](https://img.shields.io/badge/Java_17-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white) ![Maven](https://img.shields.io/badge/Maven-C71A36?style=for-the-badge&logo=apachemaven&logoColor=white) ![Gson](https://img.shields.io/badge/Gson-4285F4?style=for-the-badge&logo=google&logoColor=white) |
+| Desktop client | ![JavaFX](https://img.shields.io/badge/JavaFX-007396?style=for-the-badge&logo=openjdk&logoColor=white) |
+| Databases | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white) ![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white) |
+| Testing | ![JUnit 5](https://img.shields.io/badge/JUnit_5-25A162?style=for-the-badge&logo=junit5&logoColor=white) ![Mockito](https://img.shields.io/badge/Mockito-78A641?style=for-the-badge) ![WireMock](https://img.shields.io/badge/WireMock-1D1D1D?style=for-the-badge) ![Testcontainers](https://img.shields.io/badge/Testcontainers-291A3F?style=for-the-badge) |
+| Containers and CI/CD | ![Docker Compose](https://img.shields.io/badge/Docker_Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white) ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white) ![GitHub Container Registry](https://img.shields.io/badge/GitHub_Container_Registry-181717?style=for-the-badge&logo=github&logoColor=white) |
