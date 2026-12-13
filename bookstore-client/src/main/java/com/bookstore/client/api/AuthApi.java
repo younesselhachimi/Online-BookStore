@@ -25,6 +25,13 @@ public final class AuthApi {
         return result;
     }
 
+    public LoginResponse refresh(String refreshToken) throws IOException, InterruptedException {
+        LoginResponse result = gateway.send("POST", "/auth/refresh",
+                Map.of("refreshToken", refreshToken), null, LoginResponse.class);
+        if (result == null) throw new IOException("Auth returned an empty refresh response");
+        return result;
+    }
+
     public void logout(String refreshToken) throws IOException, InterruptedException {
         gateway.send("POST", "/auth/logout", Map.of("refreshToken", refreshToken), null, Void.class);
     }

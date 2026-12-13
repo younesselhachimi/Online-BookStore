@@ -3,6 +3,8 @@ package com.bookstore.client.controller;
 import com.bookstore.client.adapter.CentimePrice;
 import com.bookstore.client.adapter.MadPriceAdapter;
 import com.bookstore.client.api.CatalogClient;
+import com.bookstore.client.api.SessionExpiredException;
+import com.bookstore.client.api.SessionTokens;
 import com.bookstore.client.view.AdminBooksView;
 import com.bookstore.client.view.AdminLookupDialogs;
 import com.bookstore.client.api.GatewayClient.GatewayException;
@@ -13,6 +15,7 @@ import javafx.scene.control.*;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
@@ -32,12 +35,19 @@ public final class AdminBooksController {
     private final Button reload = view.getReload();
     private final Button signOut = view.getSignOut();
     private final Label status = view.getStatus();
+    private final SessionTokens tokens;
+    private final Runnable logout;
+    private final long loginGeneration; // The login this screen was opened for.
     private boolean busy;
     private boolean active = true;
 
-    public AdminBooksController(CatalogClient catalog, ClientSession session, Runnable logout) {
+    public AdminBooksController(CatalogClient catalog, ClientSession session, SessionTokens tokens, Runnable logout) {
         this.catalog = catalog;
         this.session = session;
+        this.tokens = tokens;
+        this.logout = logout;
+        this.loginGeneration = Objects.requireNonNull(session.snapshot(),
+                "Sign in before opening the admin screen").generation();
         books.valueProperty().addListener((observable, previous, selected) -> {
             if (selected != null) fillForm(selected);
             updateButtons();
@@ -82,8 +92,7 @@ public final class AdminBooksController {
     }
 
     private void saveAuthor(AuthorInput input) {
-        String token = session.getToken();
-        runRequest(() -> catalog.addAuthor(input, token), result -> {
+        runRequest(() -> tokens.call(loginGeneration, token -> catalog.addAuthor(input, token)), result -> {
             AuthorResponse selected = result.selectedAuthor();
             if (selected != null) {
                 selectAuthor(selected);
@@ -110,8 +119,7 @@ public final class AdminBooksController {
         if (busy || !active || !session.isAdmin()) return;
         AdminLookupDialogs.category(view.getScene().getWindow()).ifPresent(name -> {
             if (name.isBlank() || name.indexOf('\0') >= 0) { status.setText("Enter a valid category name."); return; }
-            String token = session.getToken();
-            runRequest(() -> catalog.addCategory(name, token), saved -> {
+            runRequest(() -> tokens.call(loginGeneration, token -> catalog.addCategory(name, token)), saved -> {
                 categories.getItems().removeIf(existing -> existing.id() == saved.id());
                 categories.getItems().add(saved);
                 categories.setValue(saved);
@@ -144,7 +152,6 @@ public final class AdminBooksController {
         if (busy || !active) return;
         BookInput input;
         long bookId;
-        String token;
         try {
             if (!session.isAdmin()) throw new IllegalArgumentException("An administrator session is required");
             AuthorResponse author = authors.getValue();
@@ -155,8 +162,6 @@ public final class AdminBooksController {
             CentimePrice enteredPrice = new MadPriceAdapter(new BigDecimal(price.getText().strip()));
             input = new BookInput(title.getText(), author.id(), category.id(), enteredPrice.getCentimes(), cover.getText());
             bookId = editing ? selected.id() : 0;
-            token = session.getToken(); // Capture session data on the JavaFX thread.
-            if (token == null || token.isBlank()) throw new IllegalArgumentException("Sign in before saving a book");
         } catch (NumberFormatException exception) {
             status.setText("Enter a valid MAD price, such as 120.50.");
             return;
@@ -164,7 +169,9 @@ public final class AdminBooksController {
             status.setText(exception.getMessage());
             return;
         }
-        runRequest(() -> editing ? catalog.editBook(bookId, input, token) : catalog.addBook(input, token), saved -> {
+        runRequest(() -> tokens.call(loginGeneration, token -> editing
+                ? catalog.editBook(bookId, input, token)
+                : catalog.addBook(input, token)), saved -> {
             books.getItems().removeIf(existing -> existing.id() == saved.id());
             books.getItems().add(saved);
             books.setValue(saved);
@@ -201,7 +208,20 @@ public final class AdminBooksController {
         task.setOnFailed(event -> {
             if (!active) return;
             setBusy(false, writing);
-            status.setText(errorMessage(task.getException(), writing));
+            Throwable failure = task.getException();
+            if (failure instanceof SessionExpiredException expired) {
+                active = false;
+                status.setText(expired.getMessage());
+                if (session.endedLogin(expired.getLoginGeneration())) {
+                    logout.run();
+                } else {
+                    // This screen belongs to an older login: it must not modify or sign out the current session.
+                    view.setFormDisabled(true);
+                    signOut.setDisable(true);
+                }
+                return;
+            }
+            status.setText(errorMessage(failure, writing));
         });
         Thread worker = new Thread(task, "bookstore-admin-books");
         worker.setDaemon(true);

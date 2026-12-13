@@ -3,6 +3,7 @@ package com.bookstore.client.navigation;
 import com.bookstore.client.api.CartClient;
 import com.bookstore.client.api.CatalogClient;
 import com.bookstore.client.api.OrderClient;
+import com.bookstore.client.api.SessionTokens;
 import com.bookstore.client.api.StockClient;
 import com.bookstore.client.controller.AdminBooksController;
 import com.bookstore.client.controller.AdminStockController;
@@ -27,17 +28,19 @@ public final class Navigator {
     private final OrderClient orders;
     private final StockClient stock;
     private final ClientSession session;
+    private final SessionTokens tokens;
     private CartViewModel cart = new CartViewModel();
     private Runnable logout = () -> { };
 
     public Navigator(Stage stage, CatalogClient catalog, CartClient carts, OrderClient orders, StockClient stock,
-                     ClientSession session) {
+                     ClientSession session, SessionTokens tokens) {
         this.stage = stage;
         this.catalog = catalog;
         this.carts = carts;
         this.orders = orders;
         this.stock = stock;
         this.session = session;
+        this.tokens = tokens;
     }
 
     public void showLogin(Parent view) { show(view); }
@@ -87,7 +90,7 @@ public final class Navigator {
     }
 
     private void adminHome() {
-        AdminBooksController controller = new AdminBooksController(catalog, session, logout);
+        AdminBooksController controller = new AdminBooksController(catalog, session, tokens, logout);
         AdminMenuView menu = new AdminMenuView();
         menu.getStock().setOnAction(event -> adminStock());
         menu.getOrders().setOnAction(event -> adminOrders());
