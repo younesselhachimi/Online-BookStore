@@ -146,7 +146,8 @@ public final class GatewayHandler implements HttpHandler {
         if (path.equals("/health") || path.equals("/books") || path.matches("/books/[^/]+")
                 || path.equals("/authors") || path.equals("/categories")) return "GET";
         if (path.equals("/auth/register") || path.equals("/auth/login") || path.equals("/auth/refresh")
-                || path.equals("/auth/logout") || path.equals("/admin/books")) return "POST";
+                || path.equals("/auth/logout") || path.equals("/admin/books")
+                || path.equals("/admin/authors") || path.equals("/admin/categories")) return "POST";
         if (path.matches("/admin/books/[^/]+")) return "PUT";
         return null;
     }
