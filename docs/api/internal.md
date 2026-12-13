@@ -4,12 +4,12 @@
 |---|---|
 | Last checked | 2026-12-13 |
 | Order and Inventory contract review | Pending |
-| Public API | [api.md](api.md) |
+| Public API | [public.md](public.md) |
 
 These are service-to-service endpoints. Gateway does not forward them: public
 `/internal/...` requests return 404 ROUTE_NOT_FOUND. Service hostnames below are
 Docker network names. The conventions and error-body shape from
-[api.md](api.md#1-general-conventions) apply unless stated otherwise.
+[public.md](public.md#1-general-conventions) apply unless stated otherwise.
 
 ## Contents
 
@@ -234,7 +234,7 @@ POST http://order:8084/internal/payments
 
 | Topic | Source |
 |---|---|
-| Token validation | [AuthHandler.java](../auth-service/src/main/java/com/bookstore/auth/api/AuthHandler.java) |
-| Reservations and stock errors | [InventoryHandler.java](../inventory-service/src/main/java/com/bookstore/inventory/api/InventoryHandler.java) |
-| Simulated payment | [PaymentHandler.java](../order-service/src/main/java/com/bookstore/order/api/PaymentHandler.java) |
-| Compose addresses, ports and health checks | [compose.yaml](../compose.yaml) |
+| Token validation | [AuthHandler.java](../../auth-service/src/main/java/com/bookstore/auth/api/AuthHandler.java) |
+| Reservations and stock errors | [InventoryHandler.java](../../inventory-service/src/main/java/com/bookstore/inventory/api/InventoryHandler.java) |
+| Simulated payment | [PaymentHandler.java](../../order-service/src/main/java/com/bookstore/order/api/PaymentHandler.java) |
+| Compose addresses, ports and health checks | [compose.yaml](../../compose.yaml) |

@@ -4,7 +4,7 @@
 |---|---|
 | Last checked | 2026-12-13 |
 | Order and Inventory contract review | Pending |
-| Contract | [api.md](api.md) (public), [api-internal.md](api-internal.md) (internal) |
+| Contract | [public.md](public.md) (public), [internal.md](internal.md) (internal) |
 
 This file collects what is not part of the contract itself: how the implemented
 API differs from the team guide, known limitations, follow-up tasks and manual
@@ -19,7 +19,7 @@ test commands. Suggested changes here are not promises of implemented behavior.
 
 ## 1. Differences from the team guide and shared contract
 
-The [team guide](<Online_Bookstore_Team_Implementation_Guide (1).pdf>) contains
+The [team guide](../course/Online_Bookstore_Team_Implementation_Guide.pdf) contains
 proposed API shapes. This table records the implemented differences together; it
 does not imply that every contract difference has been reviewed or approved.
 
@@ -56,7 +56,7 @@ does not imply that every contract difference has been reviewed or approved.
 | JavaFX admin writes, stock, cart, checkout and order-history requests use the shared SessionTokens coordinator; purchase/stock controllers access it through LoginCalls. | Keep refresh/retry behavior centralized when adding protected operations. |
 | Both authenticated roles can use cart/customer-order routes. | Confirm this access policy with the team; document any agreed role restriction before implementation. |
 | Checkout may return 201 with a FAILED order, or 202 with OUTCOME_UNKNOWN. | Preserve status inspection in clients; agree before changing HTTP outcome semantics. |
-| Catalog and Inventory are published on localhost in development and trust identity headers. | Remove the host port mappings for demo and production (see [api-internal.md](api-internal.md#1-deployment-security-boundary)). |
+| Catalog and Inventory are published on localhost in development and trust identity headers. | Remove the host port mappings for demo and production (see [internal.md](internal.md#1-deployment-security-boundary)). |
 | Gateway `/health` does not aggregate downstream health. | Deployment checks every service's health endpoint separately. |
 
 ## 3. Remaining verification and alignment tasks

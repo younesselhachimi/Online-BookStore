@@ -1,6 +1,6 @@
 # Test plan
 
-This document lists how every kind of test is run, what it needs, what it proves, and what is still unverified. The results below come from a full local run on 13 December 2026 and from GitHub Actions on commit `c7e260d`.
+This document lists how every kind of test is run, what it needs, what it proves, and what is still unverified.
 
 ## Prerequisites
 
@@ -82,12 +82,3 @@ Start the stack, then run `mvn -pl bookstore-client javafx:run`. These checks ha
 | 9 | Admin | Stock: save a count below the copies held by an open order | "Rejected" message |
 | 10 | Admin | All orders | Orders of every customer, with a Customer column |
 | 11 | Any | Double-click "Place order" | Only one order is created |
-
-## Not verified yet
-
-| Item | Why |
-| --- | --- |
-| The manual JavaFX checks above | Not run against the stack yet. |
-| Deployment, health check and rollback | Not built yet. |
-| A checkout slower than the Gateway's 5-second timeout | The client then reports that the result is unknown while Order may still finish; not tested. |
-| One red Gateway CI run on commit `35d68fa` | It stopped before any test ran and could not be reproduced locally, even with an empty Maven cache; the full build of the same commit passed. |

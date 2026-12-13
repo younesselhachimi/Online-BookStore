@@ -5,4 +5,4 @@
 .idea/
 *.iml
 .DS_Store
-docs/*.pdf
+docs/**/*.pdf

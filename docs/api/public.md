@@ -12,8 +12,8 @@ the earlier proposed paths in the team guide.
 
 | Related document | Content |
 |---|---|
-| [api-internal.md](api-internal.md) | Service-to-service endpoints, health checks and the deployment security boundary. |
-| [api-notes.md](api-notes.md) | Differences from the team guide, known limitations, follow-up tasks and manual PowerShell examples. |
+| [internal.md](internal.md) | Service-to-service endpoints, health checks and the deployment security boundary. |
+| [notes.md](notes.md) | Differences from the team guide, known limitations, follow-up tasks and manual PowerShell examples. |
 | [auth-flow.md](auth-flow.md) | Login, refresh rotation and logout sequence diagrams. |
 
 Examples use illustrative IDs and token placeholders. Use IDs and actual token
@@ -1200,13 +1200,13 @@ Response: 200 with the stock response shape.
 
 | Topic | Source |
 |---|---|
-| Gateway routing, identity and correlation | [GatewayHandler.java](../api-gateway/src/main/java/com/bookstore/gateway/routing/GatewayHandler.java) |
-| Auth HTTP requests and responses | [AuthHandler.java](../auth-service/src/main/java/com/bookstore/auth/api/AuthHandler.java) |
-| Auth token lifetimes and rotation | [TokenService.java](../auth-service/src/main/java/com/bookstore/auth/service/TokenService.java) |
-| Catalog search and reads | [CatalogHandler.java](../catalog-service/src/main/java/com/bookstore/catalog/api/CatalogHandler.java) |
-| Admin book writes | [AdminBookHandler.java](../catalog-service/src/main/java/com/bookstore/catalog/api/AdminBookHandler.java) |
-| Author and category writes | [AdminLookupHandler.java](../catalog-service/src/main/java/com/bookstore/catalog/api/AdminLookupHandler.java) |
-| Cart routes | [CartHandler.java](../order-service/src/main/java/com/bookstore/order/api/CartHandler.java) |
-| Order routes and response statuses | [OrderHandler.java](../order-service/src/main/java/com/bookstore/order/api/OrderHandler.java) |
-| Checkout outcomes | [CheckoutService.java](../order-service/src/main/java/com/bookstore/order/service/CheckoutService.java) |
-| Inventory routes and errors | [InventoryHandler.java](../inventory-service/src/main/java/com/bookstore/inventory/api/InventoryHandler.java) |
+| Gateway routing, identity and correlation | [GatewayHandler.java](../../api-gateway/src/main/java/com/bookstore/gateway/routing/GatewayHandler.java) |
+| Auth HTTP requests and responses | [AuthHandler.java](../../auth-service/src/main/java/com/bookstore/auth/api/AuthHandler.java) |
+| Auth token lifetimes and rotation | [TokenService.java](../../auth-service/src/main/java/com/bookstore/auth/service/TokenService.java) |
+| Catalog search and reads | [CatalogHandler.java](../../catalog-service/src/main/java/com/bookstore/catalog/api/CatalogHandler.java) |
+| Admin book writes | [AdminBookHandler.java](../../catalog-service/src/main/java/com/bookstore/catalog/api/AdminBookHandler.java) |
+| Author and category writes | [AdminLookupHandler.java](../../catalog-service/src/main/java/com/bookstore/catalog/api/AdminLookupHandler.java) |
+| Cart routes | [CartHandler.java](../../order-service/src/main/java/com/bookstore/order/api/CartHandler.java) |
+| Order routes and response statuses | [OrderHandler.java](../../order-service/src/main/java/com/bookstore/order/api/OrderHandler.java) |
+| Checkout outcomes | [CheckoutService.java](../../order-service/src/main/java/com/bookstore/order/service/CheckoutService.java) |
+| Inventory routes and errors | [InventoryHandler.java](../../inventory-service/src/main/java/com/bookstore/inventory/api/InventoryHandler.java) |
