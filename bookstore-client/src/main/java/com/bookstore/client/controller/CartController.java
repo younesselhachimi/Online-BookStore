@@ -13,6 +13,7 @@ import com.bookstore.client.model.CartItemResponse;
 import com.bookstore.client.model.CartLine;
 import com.bookstore.client.model.CartResponse;
 import com.bookstore.client.model.CartViewModel;
+import com.bookstore.client.api.SessionTokens;
 import com.bookstore.client.model.ClientSession;
 import com.bookstore.client.view.CartView;
 
@@ -25,16 +26,16 @@ public final class CartController {
 
     private final CartClient carts;
     private final CatalogClient catalog;
-    private final ClientSession session;
+    private final LoginCalls calls;
     private final CartViewModel cart;
     private final CartView view = new CartView();
     private final BackgroundRunner runner = new BackgroundRunner("bookstore-cart");
 
-    public CartController(CartClient carts, CatalogClient catalog, ClientSession session, CartViewModel cart,
+    public CartController(CartClient carts, CatalogClient catalog, ClientSession session, SessionTokens tokens, CartViewModel cart,
                           Runnable openCheckout, Runnable back) {
         this.carts = carts;
         this.catalog = catalog;
-        this.session = session;
+        this.calls = new LoginCalls(session, tokens);
         this.cart = cart;
 
         view.getTable().setItems(cart.getLines());
@@ -72,8 +73,7 @@ public final class CartController {
     }
 
     public void loadCart() {
-        String token = session.getToken();
-        send(() -> carts.getCart(token), "Loading your cart…");
+        send(() -> calls.call(carts::getCart), "Loading your cart…");
     }
 
     private void updateQuantity() {
@@ -88,18 +88,16 @@ public final class CartController {
             view.getStatus().setText("Enter a quantity between 1 and 99.");
             return;
         }
-        String token = session.getToken();
         long bookId = selected.bookId();
-        send(() -> carts.updateQuantity(bookId, quantity, token), "Updating the quantity…");
+        send(() -> calls.call(token -> carts.updateQuantity(bookId, quantity, token)), "Updating the quantity…");
     }
 
     private void removeSelected() {
         CartLine selected = view.getTable().getSelectionModel().getSelectedItem();
         if (selected == null)
             return;
-        String token = session.getToken();
         long bookId = selected.bookId();
-        send(() -> carts.removeFromCart(bookId, token), "Removing " + selected.title() + "…");
+        send(() -> calls.call(token -> carts.removeFromCart(bookId, token)), "Removing " + selected.title() + "…");
     }
 
     private void send(Callable<CartResponse> request, String message) {

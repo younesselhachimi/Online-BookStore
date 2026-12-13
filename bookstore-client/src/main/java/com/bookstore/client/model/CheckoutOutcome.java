@@ -1,6 +1,7 @@
 package com.bookstore.client.model;
 
 import com.bookstore.client.api.GatewayClient.GatewayException;
+import com.bookstore.client.api.SessionExpiredException;
 
 public record CheckoutOutcome(Kind kind, String title, String message, Long orderId) {
 
@@ -30,6 +31,9 @@ public record CheckoutOutcome(Kind kind, String title, String message, Long orde
     }
 
     public static CheckoutOutcome from(Throwable error) {
+        if (error instanceof SessionExpiredException)
+            return new CheckoutOutcome(Kind.SIGNED_OUT, "Your session has expired",
+                    "No order was placed. Sign in again to check out.", null);
         if (error instanceof GatewayException gateway) {
             String code = gateway.getCode() == null ? "" : gateway.getCode();
             if (code.equals("EMPTY_CART"))

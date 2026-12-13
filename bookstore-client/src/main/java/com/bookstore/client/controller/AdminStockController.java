@@ -6,6 +6,7 @@ import com.bookstore.client.api.CatalogClient;
 import com.bookstore.client.api.GatewayClient.GatewayException;
 import com.bookstore.client.api.StockClient;
 import com.bookstore.client.model.BookResponse;
+import com.bookstore.client.api.SessionTokens;
 import com.bookstore.client.model.ClientSession;
 import com.bookstore.client.model.StockResponse;
 import com.bookstore.client.view.AdminStockView;
@@ -16,14 +17,14 @@ import javafx.scene.control.Label;
 public final class AdminStockController {
     private final CatalogClient catalog;
     private final StockClient stock;
-    private final ClientSession session;
+    private final LoginCalls calls;
     private final AdminStockView view = new AdminStockView();
     private final BackgroundRunner runner = new BackgroundRunner("bookstore-stock");
 
-    public AdminStockController(CatalogClient catalog, StockClient stock, ClientSession session, Runnable back) {
+    public AdminStockController(CatalogClient catalog, StockClient stock, ClientSession session, SessionTokens tokens, Runnable back) {
         this.catalog = catalog;
         this.stock = stock;
-        this.session = session;
+        this.calls = new LoginCalls(session, tokens);
 
         view.getBooks().disableProperty().bind(runner.busyProperty());
         view.getReload().disableProperty().bind(runner.busyProperty());
@@ -56,10 +57,9 @@ public final class AdminStockController {
     }
 
     private void loadStock(BookResponse book) {
-        String token = session.getToken();
         view.getSelected().setText(book.title());
         view.getLevels().setText("Loading stock…");
-        runner.run(() -> findStock(book.id(), token), found -> {
+        runner.run(() -> findStock(book.id()), found -> {
             if (found.isPresent())
                 show(found.get());
             else {
@@ -85,8 +85,7 @@ public final class AdminStockController {
             view.getStatus().setText("Enter a whole number of copies, 0 or more.");
             return;
         }
-        String token = session.getToken();
-        boolean started = runner.run(() -> stock.updateStock(book.id(), onHand, token), saved -> {
+        boolean started = runner.run(() -> calls.call(token -> stock.updateStock(book.id(), onHand, token)), saved -> {
             show(saved);
             view.getStatus().setText("Stock of " + book.title() + " saved.");
         }, error -> view.getStatus().setText(rejection(error)));
@@ -94,9 +93,9 @@ public final class AdminStockController {
             view.getStatus().setText("Saving…");
     }
 
-    private Optional<StockResponse> findStock(long bookId, String token) throws Exception {
+    private Optional<StockResponse> findStock(long bookId) throws Exception {
         try {
-            return Optional.of(stock.getStock(bookId, token));
+            return Optional.of(calls.call(token -> stock.getStock(bookId, token)));
         } catch (GatewayException e) {
             if (e.getStatusCode() == 404)
                 return Optional.empty();

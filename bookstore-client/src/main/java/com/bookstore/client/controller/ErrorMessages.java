@@ -3,12 +3,15 @@ package com.bookstore.client.controller;
 import java.io.IOException;
 
 import com.bookstore.client.api.GatewayClient.GatewayException;
+import com.bookstore.client.api.SessionExpiredException;
 
 public final class ErrorMessages {
     private ErrorMessages() {
     }
 
     public static String describe(Throwable error) {
+        if (error instanceof SessionExpiredException && error.getMessage() != null)
+            return error.getMessage();
         if (error instanceof GatewayException gateway)
             return forStatus(gateway) + reference(gateway);
         if (error instanceof IllegalArgumentException && error.getMessage() != null)

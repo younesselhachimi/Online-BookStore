@@ -3,6 +3,7 @@ package com.bookstore.client.controller;
 import com.bookstore.client.api.OrderClient;
 import com.bookstore.client.model.CartViewModel;
 import com.bookstore.client.model.CheckoutOutcome;
+import com.bookstore.client.api.SessionTokens;
 import com.bookstore.client.model.ClientSession;
 import com.bookstore.client.view.CheckoutView;
 
@@ -13,16 +14,16 @@ import javafx.scene.Parent;
 
 public final class CheckoutController {
     private final OrderClient orders;
-    private final ClientSession session;
+    private final LoginCalls calls;
     private final CartViewModel cart;
     private final CheckoutView view = new CheckoutView();
     private final BackgroundRunner runner = new BackgroundRunner("bookstore-checkout");
     private final BooleanProperty submitted = new SimpleBooleanProperty();
 
-    public CheckoutController(OrderClient orders, ClientSession session, CartViewModel cart,
+    public CheckoutController(OrderClient orders, ClientSession session, SessionTokens tokens, CartViewModel cart,
                               Runnable backToCart, Runnable openHistory) {
         this.orders = orders;
-        this.session = session;
+        this.calls = new LoginCalls(session, tokens);
         this.cart = cart;
 
         view.getSummary().setItems(cart.getLines());
@@ -42,8 +43,7 @@ public final class CheckoutController {
     }
 
     private void placeOrder() {
-        String token = session.getToken();
-        boolean started = runner.run(() -> orders.checkout(token),
+        boolean started = runner.run(() -> calls.call(orders::checkout),
                 order -> show(CheckoutOutcome.from(order)),
                 error -> show(CheckoutOutcome.from(error)));
         if (started) {

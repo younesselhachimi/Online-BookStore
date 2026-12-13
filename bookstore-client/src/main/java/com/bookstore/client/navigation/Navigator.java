@@ -58,7 +58,7 @@ public final class Navigator {
 
     private void catalogScreen() {
         CatalogController controller = new CatalogController(catalog, logout);
-        CustomerMenuController menu = new CustomerMenuController(carts, session,
+        CustomerMenuController menu = new CustomerMenuController(carts, session, tokens,
                 controller.selectedBookProperty(), this::cartScreen, this::customerOrders);
         BorderPane root = new BorderPane(controller.getView());
         root.setTop(menu.getView());
@@ -68,7 +68,7 @@ public final class Navigator {
     }
 
     private void cartScreen() {
-        CartController controller = new CartController(carts, catalog, session, cart,
+        CartController controller = new CartController(carts, catalog, session, tokens, cart,
                 this::checkoutScreen, this::catalogScreen);
         show(controller.getView());
         resize(820, 600);
@@ -76,14 +76,14 @@ public final class Navigator {
     }
 
     private void checkoutScreen() {
-        CheckoutController controller = new CheckoutController(orders, session, cart,
+        CheckoutController controller = new CheckoutController(orders, session, tokens, cart,
                 this::cartScreen, this::customerOrders);
         show(controller.getView());
         resize(820, 620);
     }
 
     private void customerOrders() {
-        OrdersController controller = OrdersController.forCustomer(orders, session, this::catalogScreen);
+        OrdersController controller = OrdersController.forCustomer(orders, session, tokens, this::catalogScreen);
         show(controller.getView());
         resize(1000, 600);
         controller.loadOrders();
@@ -102,14 +102,14 @@ public final class Navigator {
     }
 
     private void adminStock() {
-        AdminStockController controller = new AdminStockController(catalog, stock, session, this::adminHome);
+        AdminStockController controller = new AdminStockController(catalog, stock, session, tokens, this::adminHome);
         show(controller.getView());
         resize(1000, 600);
         controller.loadBooks();
     }
 
     private void adminOrders() {
-        OrdersController controller = OrdersController.forAdmin(orders, session, this::adminHome);
+        OrdersController controller = OrdersController.forAdmin(orders, session, tokens, this::adminHome);
         show(controller.getView());
         resize(1100, 600);
         controller.loadOrders();
