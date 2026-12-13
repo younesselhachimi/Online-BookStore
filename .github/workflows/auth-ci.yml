@@ -1,0 +1,60 @@
+name: Auth CI
+
+on:
+  push:
+    paths:
+      - 'auth-service/**'
+      - 'pom.xml'
+      - '.mvn/**'
+      - '.github/workflows/auth-ci.yml'
+  pull_request:
+    paths:
+      - 'auth-service/**'
+      - 'pom.xml'
+      - '.mvn/**'
+      - '.github/workflows/auth-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Auth tests and Docker build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: |
+            pom.xml
+            auth-service/pom.xml
+
+      - name: Check Docker
+        run: docker info
+
+      - name: Run unit and PostgreSQL integration tests
+        run: mvn --batch-mode --no-transfer-progress -pl auth-service -am verify
+
+      - name: Build Auth image
+        run: docker build -t bookstore-auth:${{ github.sha }} auth-service
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: auth-tests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            auth-service/target/surefire-reports/
+            auth-service/target/failsafe-reports/
+          if-no-files-found: warn
