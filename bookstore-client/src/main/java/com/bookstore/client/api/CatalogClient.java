@@ -11,6 +11,8 @@ public interface CatalogClient {
     BookResponse getBook(long id) throws IOException, InterruptedException;
     List<AuthorResponse> listAuthors() throws IOException, InterruptedException;
     List<CategoryResponse> listCategories() throws IOException, InterruptedException;
+    AuthorCreationResponse addAuthor(AuthorInput input, String token) throws IOException, InterruptedException;
+    CategoryResponse addCategory(String name, String token) throws IOException, InterruptedException;
     BookResponse addBook(BookInput input, String token) throws IOException, InterruptedException;
     BookResponse editBook(long id, BookInput input, String token) throws IOException, InterruptedException;
 }

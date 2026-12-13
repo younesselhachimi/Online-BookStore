@@ -4,6 +4,9 @@ import com.bookstore.client.model.BookResponse;
 import com.bookstore.client.model.AuthorResponse;
 import com.bookstore.client.model.CategoryResponse;
 import com.bookstore.client.model.BookInput;
+import com.bookstore.client.model.AuthorInput;
+import com.bookstore.client.model.AuthorCreationResponse;
+import java.util.Map;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -48,6 +51,28 @@ public final class CatalogApi implements CatalogClient {
 
     public List<CategoryResponse> listCategories() throws IOException, InterruptedException {
         return readList("/categories", CategoryResponse[].class);
+    }
+
+    public AuthorCreationResponse addAuthor(AuthorInput input, String token) throws IOException, InterruptedException {
+        if (input == null) throw new IllegalArgumentException("Author information is required");
+        requireToken(token);
+        AuthorCreationResponse result = gateway.send("POST", "/admin/authors", input, token, AuthorCreationResponse.class);
+        if (result == null) throw new IOException("Catalog returned an empty author result");
+        return result;
+    }
+
+    public CategoryResponse addCategory(String name, String token) throws IOException, InterruptedException {
+        if (name == null || name.isBlank() || name.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("Enter a category name");
+        }
+        requireToken(token);
+        CategoryResponse result = gateway.send("POST", "/admin/categories", Map.of("name", name.strip()), token, CategoryResponse.class);
+        if (result == null) throw new IOException("Catalog returned an empty category result");
+        return result;
+    }
+
+    private static void requireToken(String token) {
+        if (token == null || token.isBlank()) throw new IllegalArgumentException("Sign in before saving");
     }
 
     public BookResponse addBook(BookInput input, String token) throws IOException, InterruptedException {
