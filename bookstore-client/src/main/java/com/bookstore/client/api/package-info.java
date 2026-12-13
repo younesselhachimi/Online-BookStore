@@ -1,2 +1,2 @@
-/** HTTP calls to Gateway and structured error information for the desktop client. */
+/** Authentication and catalog calls through Gateway with structured error handling. */
 package com.bookstore.client.api;

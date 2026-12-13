@@ -130,25 +130,21 @@ public class PostgresAuthorRepository implements AuthorRepository {
                 AddResult result;
 
                 if (reusable.size() == 1) {
-                    result = new AddResult(
-                            null, reusable.get(0), List.of());
+                    result = AddResult.reused(reusable.get(0));
 
                 } else if (reusable.size() > 1) {
-                    result = new AddResult(
-                            null, null, List.copyOf(reusable));
+                    result = AddResult.candidates(reusable);
 
                 } else if (!matches.isEmpty()
                         && !differentPersonConfirmed) {
 
-                    result = new AddResult(
-                            null, null, List.copyOf(matches));
+                    result = AddResult.candidates(matches);
 
                 } else {
                     Author created = insertAuthor(
                             connection, name, birthDate, nationality);
 
-                    result = new AddResult(
-                            created, null, List.of());
+                    result = AddResult.created(created);
                 }
 
                 connection.commit();

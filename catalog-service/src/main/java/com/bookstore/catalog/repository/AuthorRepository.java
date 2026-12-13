@@ -12,6 +12,17 @@ public interface AuthorRepository {
             Author createdAuthor,
             Author reusedAuthor,
             List<Author> matches) {
+        public static AddResult created(Author author) {
+            return new AddResult(author, null, List.of());
+        }
+
+        public static AddResult reused(Author author) {
+            return new AddResult(null, author, List.of());
+        }
+
+        public static AddResult candidates(List<Author> authors) {
+            return new AddResult(null, null, List.copyOf(authors));
+        }
     }
 
     Author findById(long id);

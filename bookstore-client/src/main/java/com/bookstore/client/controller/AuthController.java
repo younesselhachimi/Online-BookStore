@@ -65,10 +65,7 @@ public final class AuthController {
     }
 
     private void onRegister() {
-        submitCredentials((address, secret) -> {
-            authApi.register(address, secret);
-            return null;
-        }, unused -> {
+        submitCredentials(authApi::register, unused -> {
             status.setText("Account created. Enter your password to sign in.");
             password.requestFocus();
         }, "Creating account…");
@@ -88,7 +85,6 @@ public final class AuthController {
     private void finishLogout(String message) {
         session.clear();
         email.clear();
-        password.clear();
         showLogin(message);
     }
 
