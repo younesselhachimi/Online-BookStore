@@ -96,7 +96,7 @@ class AuthorServiceTest {
     @Test
     void firstAttemptNormalizesInputAndReturnsTheCreatedAuthor() {
         when(repository.addIfNameAbsent(NAME, BIRTH_DATE, NATIONALITY))
-                .thenReturn(new AddResult(KNOWN_AUTHOR, null, List.of()));
+                .thenReturn(AddResult.created(KNOWN_AUTHOR));
 
         CreationResult result = service.addAuthor(" \tAhmed   Hassan \n", BIRTH_DATE, "  Moroccan  ");
 
@@ -107,7 +107,7 @@ class AuthorServiceTest {
     @Test
     void firstAttemptReturnsTheReusedAuthor() {
         when(repository.addIfNameAbsent(NAME, BIRTH_DATE, NATIONALITY))
-                .thenReturn(new AddResult(null, KNOWN_AUTHOR, List.of()));
+                .thenReturn(AddResult.reused(KNOWN_AUTHOR));
 
         CreationResult result = service.addAuthor(NAME, BIRTH_DATE, NATIONALITY);
 
@@ -119,7 +119,7 @@ class AuthorServiceTest {
     void firstAttemptReturnsCandidatesForSelection() {
         List<Author> matches = List.of(KNOWN_AUTHOR, AUTHOR_WITHOUT_DETAILS);
         when(repository.addIfNameAbsent(NAME, null, null))
-                .thenReturn(new AddResult(null, null, matches));
+                .thenReturn(AddResult.candidates(matches));
 
         assertEquals(new CreationResult(null, null, matches), service.addAuthor(NAME, null, null));
         verify(repository, never()).add(any(), any(), any());
@@ -128,7 +128,7 @@ class AuthorServiceTest {
     @Test
     void confirmedRequestNormalizesInputAndReturnsTheCreatedAuthor() {
         when(repository.add(NAME, BIRTH_DATE, NATIONALITY))
-                .thenReturn(new AddResult(KNOWN_AUTHOR, null, List.of()));
+                .thenReturn(AddResult.created(KNOWN_AUTHOR));
 
         CreationResult result = service.createDifferentPerson(" Ahmed   Hassan ", BIRTH_DATE, " Moroccan ");
 
@@ -139,7 +139,7 @@ class AuthorServiceTest {
     @Test
     void confirmedRequestCanReuseAnAuthor() {
         when(repository.add(NAME, BIRTH_DATE, NATIONALITY))
-                .thenReturn(new AddResult(null, KNOWN_AUTHOR, List.of()));
+                .thenReturn(AddResult.reused(KNOWN_AUTHOR));
 
         CreationResult result = service.createDifferentPerson(NAME, BIRTH_DATE, NATIONALITY);
 
@@ -149,7 +149,7 @@ class AuthorServiceTest {
     @Test
     void confirmedRequestCanStillReturnCandidates() {
         List<Author> matches = List.of(KNOWN_AUTHOR, AUTHOR_WITHOUT_DETAILS);
-        when(repository.add(NAME, null, null)).thenReturn(new AddResult(null, null, matches));
+        when(repository.add(NAME, null, null)).thenReturn(AddResult.candidates(matches));
 
         CreationResult result = service.createDifferentPerson(NAME, null, null);
 
@@ -160,7 +160,7 @@ class AuthorServiceTest {
     @NullSource
     @ValueSource(strings = {"", " ", "   ", "\t"})
     void bothCreationPathsAcceptMissingDetailsAndNormalizeBlankNationality(String nationality) {
-        AddResult stored = new AddResult(AUTHOR_WITHOUT_DETAILS, null, List.of());
+        AddResult stored = AddResult.created(AUTHOR_WITHOUT_DETAILS);
         when(repository.addIfNameAbsent(NAME, null, null)).thenReturn(stored);
         when(repository.add(NAME, null, null)).thenReturn(stored);
 
@@ -175,7 +175,7 @@ class AuthorServiceTest {
         LocalDate today = LocalDate.now();
         Author created = author(1, today, null);
         when(repository.addIfNameAbsent(NAME, today, null))
-                .thenReturn(new AddResult(created, null, List.of()));
+                .thenReturn(AddResult.created(created));
 
         assertSame(created, service.addAuthor(NAME, today, null).createdAuthor());
     }
