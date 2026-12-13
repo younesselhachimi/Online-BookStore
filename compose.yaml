@@ -136,7 +136,54 @@ services:
       retries: 12
       start_period: 10s
 
+  order-db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bookstore_order
+      POSTGRES_USER: order_user
+      POSTGRES_PASSWORD: ${ORDER_DB_PASSWORD:?Set ORDER_DB_PASSWORD in .env}
+    volumes:
+      - order-data:/var/lib/postgresql
+      - ./order-service/src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  order:
+    image: bookstore-order:local
+    restart: unless-stopped
+    build:
+      context: ./order-service
+    environment:
+      DB_URL: jdbc:postgresql://order-db:5432/bookstore_order?connectTimeout=5
+      DB_USER: order_user
+      DB_PASSWORD: ${ORDER_DB_PASSWORD:?Set ORDER_DB_PASSWORD in .env}
+      ORDER_PORT: "8084"
+      CATALOG_URL: http://catalog:8081
+      INVENTORY_URL: http://inventory:8082
+      PAYMENT_REFUSE_ABOVE_CENTIMES: ${PAYMENT_REFUSE_ABOVE_CENTIMES:-1000000}
+      REMOTE_TIMEOUT_MS: "2000"
+    ports:
+      - "127.0.0.1:${ORDER_HTTP_PORT:-8084}:8084"
+    depends_on:
+      order-db:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+      inventory:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://localhost:8084/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
 volumes:
   auth-data:
   catalog-data:
   inventory-data:
+  order-data:
