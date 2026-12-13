@@ -1,2 +1,2 @@
-/** Authentication forms, background requests and login/logout actions for JavaFX. */
+/** JavaFX authentication and catalog screens with background HTTP requests. */
 package com.bookstore.client.controller;
