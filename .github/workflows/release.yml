@@ -48,8 +48,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          choco install wixtoolset --version 3.14.1 --no-progress -y
-          Add-Content $env:GITHUB_PATH "${env:ProgramFiles(x86)}\WiX Toolset v3.14\bin"
+          $wix = Join-Path $env:RUNNER_TEMP 'wix314'
+          Invoke-WebRequest 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip' -OutFile "$wix.zip"
+          Expand-Archive "$wix.zip" -DestinationPath $wix
+          if (-not (Test-Path "$wix\candle.exe") -or -not (Test-Path "$wix\light.exe")) {
+            throw 'WiX binaries are missing candle.exe or light.exe'
+          }
+          Add-Content $env:GITHUB_PATH $wix
 
       - name: Install Debian packaging tools
         if: runner.os == 'Linux'
