@@ -69,6 +69,24 @@ class CatalogApiTest {
         assertEquals(expected, requestedUri);
     }
 
+    @ParameterizedTest
+    @CsvSource(value = {"NULL|27|2|/books?authorId=27&categoryId=2",
+            "Java & café|27|2|/books?title=Java+%26+caf%C3%A9&authorId=27&categoryId=2",
+            "NULL|27|NULL|/books?authorId=27", "NULL|NULL|2|/books?categoryId=2"},
+            delimiter = '|', nullValues = "NULL")
+    void combinesTitleAndIdentityFilters(String title, Long author, Long category, String expected) throws Exception {
+        catalog.listBooks(title, author, category);
+        assertEquals(expected, requestedUri);
+        assertNull(authorization);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,2", "-1,2", "27,0", "27,-1"})
+    void rejectsInvalidFilterIdsBeforeCallingGateway(Long author, Long category) {
+        assertThrows(IllegalArgumentException.class, () -> catalog.listBooks(null, author, category));
+        assertNull(requestedUri);
+    }
+
     @Test
     void emptySearchResultsDifferFromMissingBookErrors() throws Exception {
         response = "[]";
