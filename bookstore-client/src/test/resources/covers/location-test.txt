@@ -1,0 +1,1 @@
+Classpath lookup fixture; this is intentionally not an image.
