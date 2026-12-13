@@ -4,6 +4,7 @@ import com.bookstore.client.adapter.CentimePrice;
 import com.bookstore.client.adapter.MadPriceAdapter;
 import com.bookstore.client.api.CatalogClient;
 import com.bookstore.client.view.AdminBooksView;
+import com.bookstore.client.view.AdminLookupDialogs;
 import com.bookstore.client.api.GatewayClient.GatewayException;
 import com.bookstore.client.model.*;
 import javafx.concurrent.Task;
@@ -41,6 +42,8 @@ public final class AdminBooksController {
             if (selected != null) fillForm(selected);
             updateButtons();
         });
+        view.getAddAuthor().setOnAction(event -> addAuthor());
+        view.getAddCategory().setOnAction(event -> addCategory());
         newBook.setOnAction(event -> clearForm());
         create.setOnAction(event -> save(false));
         update.setOnAction(event -> save(true));
@@ -71,6 +74,51 @@ public final class AdminBooksController {
             status.setText(choices.authors().isEmpty() || choices.categories().isEmpty()
                     ? "Authors and categories must be available before a book can be saved." : "Book form loaded.");
         }, "Loading books, authors and categories…", false);
+    }
+
+    private void addAuthor() {
+        if (busy || !active || !session.isAdmin()) return;
+        AdminLookupDialogs.author(view.getScene().getWindow()).ifPresent(this::saveAuthor);
+    }
+
+    private void saveAuthor(AuthorInput input) {
+        String token = session.getToken();
+        runRequest(() -> catalog.addAuthor(input, token), result -> {
+            AuthorResponse selected = result.selectedAuthor();
+            if (selected != null) {
+                selectAuthor(selected);
+                status.setText(result.createdAuthor() != null ? "Author created and selected." : "Existing author reused and selected.");
+            } else {
+                status.setText("Choose which author to use.");
+                AdminLookupDialogs.chooseAuthor(view.getScene().getWindow(), result.matches(), !input.differentPerson())
+                        .ifPresent(choice -> {
+                            if (choice.author() == null) saveAuthor(input.asDifferentPerson());
+                            else { selectAuthor(choice.author()); status.setText("Author selected by ID."); }
+                        });
+            }
+        }, "Saving author...", true);
+    }
+
+    private void selectAuthor(AuthorResponse author) {
+        authors.getItems().removeIf(existing -> existing.id() == author.id());
+        authors.getItems().add(author);
+        authors.setValue(author);
+        updateButtons();
+    }
+
+    private void addCategory() {
+        if (busy || !active || !session.isAdmin()) return;
+        AdminLookupDialogs.category(view.getScene().getWindow()).ifPresent(name -> {
+            if (name.isBlank() || name.indexOf('\0') >= 0) { status.setText("Enter a valid category name."); return; }
+            String token = session.getToken();
+            runRequest(() -> catalog.addCategory(name, token), saved -> {
+                categories.getItems().removeIf(existing -> existing.id() == saved.id());
+                categories.getItems().add(saved);
+                categories.setValue(saved);
+                updateButtons();
+                status.setText("Category created and selected.");
+            }, "Saving category...", true);
+        });
     }
 
     private void fillForm(BookResponse book) {
@@ -163,10 +211,11 @@ public final class AdminBooksController {
     private static String errorMessage(Throwable error, boolean writing) {
         if (error instanceof GatewayException gatewayError) {
             switch (gatewayError.getStatusCode()) {
-                case 400: return "Invalid book information. Reload and check the selected author/category.";
+                case 400: return "Invalid information. Check the name, birth date or book fields.";
                 case 401: return "Your session expired. Sign out and sign in again.";
                 case 403: return "Your account cannot manage books.";
                 case 404: return "This book no longer exists. Reload the list.";
+                case 409: return "This category already exists. Reload and select it from the category list.";
             }
         }
         if (writing) return "The save could not be confirmed. Reload and check before submitting again.";
