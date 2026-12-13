@@ -1,0 +1,35 @@
+# Deployment override for the demo machine. Used only by scripts/deploy.sh:
+#
+#   docker compose -p bookstore --env-file <shared .env> \
+#     -f compose.yaml -f compose.deploy.yaml ...
+#
+# Requires Docker Compose v2.24.4 or newer (for !reset and !override).
+#
+# Values come from the shared deployment .env and from deploy.sh:
+#   IMAGE_OWNER          lowercase GitHub owner, e.g. younesselhachimi (.env)
+#   IMAGE_TAG            full commit SHA published by bookstore-ci.yml (set by deploy.sh)
+#   GATEWAY_PUBLIC_PORT  public Gateway port, default 8080 (.env, optional)
+#
+# Only Gateway is published. Catalog, Inventory and Order trust the X-User-Id and
+# X-User-Role headers that Gateway sets, so they must not be reachable directly.
+
+services:
+  auth:
+    image: ghcr.io/${IMAGE_OWNER:?Set IMAGE_OWNER in the deployment .env}/bookstore-auth-service:${IMAGE_TAG:?IMAGE_TAG is set by deploy.sh}
+
+  catalog:
+    image: ghcr.io/${IMAGE_OWNER}/bookstore-catalog-service:${IMAGE_TAG}
+    ports: !reset []
+
+  inventory:
+    image: ghcr.io/${IMAGE_OWNER}/bookstore-inventory-service:${IMAGE_TAG}
+    ports: !reset []
+
+  order:
+    image: ghcr.io/${IMAGE_OWNER}/bookstore-order-service:${IMAGE_TAG}
+    ports: !reset []
+
+  gateway:
+    image: ghcr.io/${IMAGE_OWNER}/bookstore-api-gateway:${IMAGE_TAG}
+    ports: !override
+      - "${GATEWAY_PUBLIC_PORT:-8080}:8080"
