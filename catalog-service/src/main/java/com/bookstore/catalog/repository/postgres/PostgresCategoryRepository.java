@@ -1,6 +1,7 @@
 package com.bookstore.catalog.repository.postgres;
 
 import com.bookstore.catalog.config.DatabaseConnection;
+import com.bookstore.catalog.exception.DuplicateCategoryException;
 import com.bookstore.catalog.model.Category;
 import com.bookstore.catalog.repository.CategoryRepository;
 
@@ -154,9 +155,7 @@ public class PostgresCategoryRepository implements CategoryRepository {
                     );
                 }
 
-                throw new IllegalArgumentException(
-                        "Category name already exists"
-                );
+                throw new DuplicateCategoryException();
             }
 
         } catch (SQLException e) {
