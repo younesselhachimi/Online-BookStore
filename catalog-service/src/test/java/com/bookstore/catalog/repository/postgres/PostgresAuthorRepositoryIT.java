@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -161,19 +162,13 @@ class PostgresAuthorRepositoryIT extends CatalogTestDatabase {
         assertEquals(1, repository.findAll().size());
     }
 
-    @Test
-    void firstRequestReturnsBothEligibleAuthors() throws SQLException {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void returnsBothEligibleAuthorsBeforeAndAfterConfirmation(boolean confirmed) throws SQLException {
         insertAmbiguousAuthors();
-
-        assertCandidates(repository.addIfNameAbsent(NAME, null, null), 12L, 27L);
-        assertEquals(2, repository.findAll().size());
-    }
-
-    @Test
-    void confirmedRequestStillReturnsBothEligibleAuthors() throws SQLException {
-        insertAmbiguousAuthors();
-
-        assertCandidates(repository.add(NAME, null, null), 12L, 27L);
+        AddResult result = confirmed ? repository.add(NAME, null, null)
+                : repository.addIfNameAbsent(NAME, null, null);
+        assertCandidates(result, 12L, 27L);
         assertEquals(2, repository.findAll().size());
     }
 

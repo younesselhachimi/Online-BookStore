@@ -100,7 +100,7 @@ public class AdminBookHandler implements HttpHandler {
         if (creating) {
             exchange.getResponseHeaders().set("Location", "/books/" + saved.getId());
         }
-        sendJson(exchange, creating ? 201 : 200, BookResponse.from(saved));
+        CatalogResponses.sendJson(exchange, gson, creating ? 201 : 200, BookResponse.from(saved));
     }
 
     private BookWriteRequest readRequest(HttpExchange exchange) throws IOException {
@@ -173,10 +173,4 @@ public class AdminBookHandler implements HttpHandler {
         CatalogErrors.send(exchange, gson, status, message);
     }
 
-    private void sendJson(HttpExchange exchange, int status, Object response) throws IOException {
-        byte[] body = gson.toJson(response).getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
-        exchange.sendResponseHeaders(status, body.length);
-        exchange.getResponseBody().write(body);
-    }
 }

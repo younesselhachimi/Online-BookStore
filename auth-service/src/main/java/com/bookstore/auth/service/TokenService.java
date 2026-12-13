@@ -108,9 +108,7 @@ public final class TokenService {
         if (userId <= 0 || users.findById(userId) == null) {
             throw new IllegalArgumentException("Unknown user ID");
         }
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String rawToken = randomToken();
         Session session = new Session(hashToken(rawToken), userId,
                 clock.instant().plus(lifetime));
         sessions.save(session);
@@ -118,9 +116,7 @@ public final class TokenService {
     }
 
     public AuthenticatedUser validateToken(String rawToken) {
-        if (rawToken == null || !rawToken.matches("[A-Za-z0-9_-]{43}")) {
-            throw invalidToken();
-        }
+        requireToken(rawToken);
         Session session = sessions.findByTokenHash(hashToken(rawToken));
         if (session == null || session.isExpired(clock.instant())) {
             throw invalidToken();

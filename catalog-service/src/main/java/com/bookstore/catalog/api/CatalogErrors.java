@@ -4,7 +4,6 @@ import com.google.gson.Gson;
 import com.sun.net.httpserver.HttpExchange;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.UUID;
 
@@ -40,10 +39,7 @@ public final class CatalogErrors {
                             String message) throws IOException {
         ErrorResponse response = new ErrorResponse(code, message,
                 exchange.getResponseHeaders().getFirst(HEADER));
-        byte[] body = gson.toJson(response).getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
-        exchange.sendResponseHeaders(status, body.length);
-        exchange.getResponseBody().write(body);
+        CatalogResponses.sendJson(exchange, gson, status, response);
     }
 
     public static void failure(HttpExchange exchange, Gson gson, RuntimeException exception,
