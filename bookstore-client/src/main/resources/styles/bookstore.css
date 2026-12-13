@@ -1,84 +1,125 @@
+/*
+ * "Reading Room" theme for the Online Bookstore client.
+ *
+ * Palette (an independent bookshop, not a dashboard):
+ *   paper      #f4efe6   page background
+ *   card       #fffcf6   cards and panels
+ *   rule       #e3d9c8   borders and dividers
+ *   ink        #1d3a2f   deep library green: top bar, titles, prices
+ *   ink-soft   #2f5446   hover on ink
+ *   oxblood    #9e3b26   main actions and accents
+ *   brass      #b8892c   logo, categories, small highlights
+ *   sepia      #6f675b   secondary text
+ *   text       #2b2620   body text
+ * Titles use Georgia (book typography); body text uses the system sans-serif.
+ */
+
+/* ========== Base ========== */
 .root {
     -fx-font-family: "Segoe UI", "Helvetica Neue", "Arial", sans-serif;
     -fx-font-size: 14px;
-    -fx-background-color: #f5f6fa;
-    -fx-accent: #4f46e5;
-    -fx-focus-color: #4f46e5;
-    -fx-faint-focus-color: #4f46e522;
+    -fx-background-color: #f4efe6;
+    -fx-accent: #1d3a2f;
+    -fx-focus-color: #b8892c;
+    -fx-faint-focus-color: #b8892c22;
 }
 
 .label {
-    -fx-text-fill: #1f2937;
+    -fx-text-fill: #2b2620;
 }
 
 .title {
-    -fx-font-size: 24px;
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-size: 26px;
     -fx-font-weight: bold;
-    -fx-text-fill: #111827;
+    -fx-text-fill: #1d3a2f;
     -fx-padding: 0 0 4 0;
 }
 
+.muted {
+    -fx-text-fill: #6f675b;
+    -fx-font-size: 12px;
+}
+
 .card {
-    -fx-background-color: #ffffff;
-    -fx-background-radius: 16;
-    -fx-border-color: #e5e7eb;
-    -fx-border-radius: 16;
+    -fx-background-color: #fffcf6;
+    -fx-background-radius: 6;
+    -fx-border-color: #e3d9c8;
+    -fx-border-radius: 6;
     -fx-padding: 24 8 8 8;
     -fx-alignment: top-center;
-    -fx-effect: dropshadow(gaussian, #0000001a, 24, 0, 0, 6);
+    -fx-effect: dropshadow(gaussian, #3b2a1426, 22, 0, 0, 8);
 }
 
 .top-bar {
-    -fx-background-color: #ffffff;
-    -fx-border-color: transparent transparent #e5e7eb transparent;
+    -fx-background-color: #fffcf6;
+    -fx-border-color: transparent transparent #e3d9c8 transparent;
     -fx-padding: 12 24 12 24;
-    -fx-effect: dropshadow(gaussian, #0000000f, 8, 0, 0, 2);
 }
 
+/* ========== Buttons ========== */
 .button {
-    -fx-background-color: #ffffff;
-    -fx-border-color: #d1d5db;
-    -fx-background-radius: 8;
-    -fx-border-radius: 8;
+    -fx-background-color: #fffcf6;
+    -fx-border-color: #cfc3ae;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
     -fx-padding: 7 16 7 16;
-    -fx-text-fill: #1f2937;
+    -fx-text-fill: #2b2620;
     -fx-cursor: hand;
 }
 
 .button:hover {
-    -fx-background-color: #f3f4f6;
+    -fx-background-color: #f1e9db;
 }
 
 .button:pressed {
-    -fx-background-color: #e5e7eb;
+    -fx-background-color: #e8dcc8;
 }
 
 .button:default,
 .button.primary {
-    -fx-background-color: #4f46e5;
-    -fx-border-color: #4f46e5;
-    -fx-text-fill: #ffffff;
+    -fx-background-color: #9e3b26;
+    -fx-border-color: #9e3b26;
+    -fx-text-fill: #fffcf6;
     -fx-font-weight: bold;
 }
 
 .button:default:hover,
 .button.primary:hover {
-    -fx-background-color: #4338ca;
-    -fx-border-color: #4338ca;
+    -fx-background-color: #84301e;
+    -fx-border-color: #84301e;
 }
 
 .button:disabled {
     -fx-opacity: 0.45;
 }
 
+.button.big-button {
+    -fx-padding: 10 28 10 28;
+    -fx-font-size: 15px;
+}
+
+.button.link-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: #9e3b26;
+    -fx-underline: true;
+    -fx-padding: 7 4 7 4;
+}
+
+.button.link-button:hover {
+    -fx-text-fill: #6e2717;
+}
+
+/* ========== Inputs ========== */
 .text-field,
 .password-field,
 .combo-box,
 .date-picker {
-    -fx-background-color: #ffffff;
-    -fx-border-color: #d1d5db;
-    -fx-background-radius: 8;
-    -fx-border-radius: 8;
+    -fx-background-color: #fffcf6;
+    -fx-border-color: #cfc3ae;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
 }
 
 .text-field,
@@ -89,7 +130,7 @@
 .text-field:focused,
 .password-field:focused,
 .combo-box:focused {
-    -fx-border-color: #4f46e5;
+    -fx-border-color: #1d3a2f;
 }
 
 .spinner {
@@ -97,40 +138,41 @@
 }
 
 .spinner .text-field {
-    -fx-background-radius: 8 0 0 8;
-    -fx-border-radius: 8 0 0 8;
+    -fx-background-radius: 4 0 0 4;
+    -fx-border-radius: 4 0 0 4;
 }
 
 .combo-box-popup .list-view {
-    -fx-background-color: #ffffff;
-    -fx-border-color: #e5e7eb;
-    -fx-background-radius: 8;
-    -fx-border-radius: 8;
+    -fx-background-color: #fffcf6;
+    -fx-border-color: #e3d9c8;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
 }
 
 .combo-box-popup .list-cell {
     -fx-padding: 8 12 8 12;
-    -fx-background-color: #ffffff;
-    -fx-text-fill: #1f2937;
+    -fx-background-color: #fffcf6;
+    -fx-text-fill: #2b2620;
 }
 
 .combo-box-popup .list-cell:hover,
 .combo-box-popup .list-cell:filled:selected {
-    -fx-background-color: #eef2ff;
-    -fx-text-fill: #1f2937;
+    -fx-background-color: #efe6d4;
+    -fx-text-fill: #1d3a2f;
 }
 
+/* ========== Tables ========== */
 .table-view {
-    -fx-background-color: #ffffff;
-    -fx-border-color: #e5e7eb;
-    -fx-background-radius: 12;
-    -fx-border-radius: 12;
+    -fx-background-color: #fffcf6;
+    -fx-border-color: #e3d9c8;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
     -fx-padding: 6;
 }
 
 .table-view .column-header-background {
-    -fx-background-color: #ffffff;
-    -fx-border-color: transparent transparent #e5e7eb transparent;
+    -fx-background-color: #fffcf6;
+    -fx-border-color: transparent transparent #1d3a2f transparent;
 }
 
 .table-view .column-header,
@@ -141,33 +183,33 @@
 }
 
 .table-view .column-header .label {
-    -fx-text-fill: #6b7280;
+    -fx-text-fill: #1d3a2f;
     -fx-font-weight: bold;
     -fx-alignment: center-left;
 }
 
 .table-row-cell {
-    -fx-background-color: #ffffff;
-    -fx-border-color: transparent transparent #f1f2f6 transparent;
+    -fx-background-color: #fffcf6;
+    -fx-border-color: transparent transparent #efe7d8 transparent;
     -fx-cell-size: 44;
 }
 
 .table-row-cell:hover {
-    -fx-background-color: #f5f3ff;
+    -fx-background-color: #f6efe2;
 }
 
 .table-row-cell:selected {
-    -fx-background-color: #e0e7ff;
+    -fx-background-color: #e9e0cc;
 }
 
 .table-row-cell .table-cell {
     -fx-padding: 0 12 0 12;
     -fx-alignment: center-left;
-    -fx-text-fill: #1f2937;
+    -fx-text-fill: #2b2620;
 }
 
 .table-row-cell:empty {
-    -fx-background-color: #ffffff;
+    -fx-background-color: #fffcf6;
     -fx-border-color: transparent;
 }
 
@@ -176,6 +218,391 @@
 }
 
 .scroll-bar .thumb {
-    -fx-background-color: #d1d5db;
+    -fx-background-color: #cfc3ae;
     -fx-background-radius: 6;
+}
+
+/* ========== Top navigation bar (customer) ========== */
+.nav-bar {
+    -fx-background-color: #1d3a2f;
+    -fx-border-color: transparent transparent #b8892c transparent;
+    -fx-border-width: 0 0 3 0;
+}
+
+.brand-logo {
+    -fx-background-color: #b8892c;
+    -fx-background-radius: 3 3 3 3;
+    -fx-min-width: 30;
+    -fx-min-height: 38;
+    -fx-alignment: center;
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1d3a2f;
+}
+
+.brand-name {
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f4efe6;
+}
+
+.nav-status {
+    -fx-text-fill: #e7d3a4;
+    -fx-font-size: 13px;
+}
+
+.nav-bar .button.nav-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: #e9e2d3;
+}
+
+.nav-bar .button.nav-button:hover {
+    -fx-background-color: #2f5446;
+    -fx-text-fill: #ffffff;
+}
+
+/* The screen you are on: brass underline, like a bookmark ribbon. */
+.nav-bar .button.nav-button.current {
+    -fx-text-fill: #ffffff;
+    -fx-border-color: transparent transparent #b8892c transparent;
+    -fx-border-width: 0 0 2 0;
+}
+
+.nav-role {
+    -fx-text-fill: #b8892c;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-border-color: #b8892c;
+    -fx-border-radius: 3;
+    -fx-padding: 1 6 1 6;
+}
+
+/* ========== Admin book form ========== */
+.form-heading {
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1d3a2f;
+}
+
+.form-label {
+    -fx-text-fill: #2b2620;
+    -fx-font-weight: bold;
+}
+
+.cover-preview {
+    -fx-background-color: #ebe2d2;
+    -fx-background-radius: 4;
+    -fx-border-color: #e3d9c8;
+    -fx-border-radius: 4;
+}
+
+/* Card link to the book details. */
+.button.card-details {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: #9e3b26;
+    -fx-underline: true;
+    -fx-font-size: 11px;
+    -fx-padding: 0;
+}
+
+.nav-bar .button.nav-cart {
+    -fx-background-color: #b8892c;
+    -fx-border-color: #b8892c;
+    -fx-text-fill: #1d3a2f;
+    -fx-font-weight: bold;
+    -fx-padding: 7 20 7 20;
+}
+
+.nav-bar .button.nav-cart:hover {
+    -fx-background-color: #cf9f3f;
+    -fx-border-color: #cf9f3f;
+}
+
+/* ========== Catalogue hero ========== */
+.hero {
+    -fx-background-color: #ebe2d2;
+    -fx-border-color: transparent transparent #d8ccb6 transparent;
+    -fx-padding: 22 28 22 28;
+}
+
+.hero-eyebrow {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #9e3b26;
+}
+
+.hero-title {
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-size: 28px;
+    -fx-font-style: italic;
+    -fx-text-fill: #1d3a2f;
+}
+
+.hero-subtitle {
+    -fx-font-size: 13px;
+    -fx-text-fill: #6f675b;
+}
+
+.text-field.hero-search {
+    -fx-background-color: #fffcf6;
+    -fx-border-color: #1d3a2f;
+    -fx-border-width: 1.5;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-padding: 8 14 8 14;
+    -fx-font-size: 14px;
+}
+
+.button.hero-button {
+    -fx-background-color: #1d3a2f;
+    -fx-border-color: #1d3a2f;
+    -fx-text-fill: #f4efe6;
+    -fx-font-weight: bold;
+    -fx-padding: 9 24 9 24;
+}
+
+.button.hero-button:hover {
+    -fx-background-color: #2f5446;
+    -fx-border-color: #2f5446;
+}
+
+/* ========== Catalogue filters and header ========== */
+.filter-label {
+    -fx-text-fill: #6f675b;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.section-title {
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1d3a2f;
+}
+
+.catalog-status {
+    -fx-font-size: 13px;
+    -fx-text-fill: #6f675b;
+}
+
+.page-scroll,
+.page-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-padding: 0;
+}
+
+.empty-state {
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-style: italic;
+    -fx-font-size: 16px;
+    -fx-text-fill: #8a8174;
+}
+
+/* Grid / List switch: one joined control */
+.view-toggle {
+    -fx-background-color: #fffcf6;
+    -fx-border-color: #cfc3ae;
+    -fx-padding: 6 14 6 14;
+    -fx-text-fill: #2b2620;
+    -fx-cursor: hand;
+}
+
+.view-switch > .view-toggle:first-child {
+    -fx-background-radius: 4 0 0 4;
+    -fx-border-radius: 4 0 0 4;
+}
+
+.view-switch > .view-toggle:last-child {
+    -fx-background-radius: 0 4 4 0;
+    -fx-border-radius: 0 4 4 0;
+    -fx-border-width: 1 1 1 0;
+}
+
+.view-toggle:hover {
+    -fx-background-color: #f1e9db;
+}
+
+.view-toggle:selected {
+    -fx-background-color: #1d3a2f;
+    -fx-border-color: #1d3a2f;
+    -fx-text-fill: #f4efe6;
+}
+
+/* Kept for screens that still use pill filters */
+.chip {
+    -fx-background-color: #fffcf6;
+    -fx-border-color: #cfc3ae;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-padding: 6 14 6 14;
+    -fx-text-fill: #2b2620;
+    -fx-cursor: hand;
+}
+
+.chip:hover {
+    -fx-background-color: #f1e9db;
+}
+
+.chip:selected {
+    -fx-background-color: #1d3a2f;
+    -fx-border-color: #1d3a2f;
+    -fx-text-fill: #f4efe6;
+}
+
+/* ========== Book cards ========== */
+.book-card {
+    -fx-background-color: #fffcf6;
+    -fx-background-radius: 6;
+    -fx-border-color: #e3d9c8;
+    -fx-border-radius: 6;
+    -fx-padding: 14 14 14 14;
+    -fx-cursor: hand;
+}
+
+.book-card:hover {
+    -fx-border-color: #b8892c;
+    -fx-effect: dropshadow(gaussian, #3b2a1433, 18, 0, 0, 6);
+}
+
+.book-card.selected {
+    -fx-border-color: #1d3a2f;
+    -fx-border-width: 2;
+    -fx-background-color: #f8f2e6;
+}
+
+/* The cover stands like a book on a shelf: a shadow falling to the right. */
+.cover-frame {
+    -fx-background-color: #2f5446;
+    -fx-background-radius: 3;
+    -fx-effect: dropshadow(gaussian, #2b1d0e59, 10, 0.1, 4, 5);
+}
+
+/* No usable cover: a cloth binding with a gilt initial. */
+.cover-placeholder {
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-size: 54px;
+    -fx-font-style: italic;
+    -fx-text-fill: #d9b36a;
+}
+
+.cover-loading {
+    -fx-background-color: #e9e0cf;
+    -fx-background-radius: 3;
+}
+
+.card-category {
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #9e3b26;
+}
+
+.book-title {
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1d2620;
+}
+
+.book-author {
+    -fx-font-size: 12px;
+    -fx-font-style: italic;
+    -fx-text-fill: #6f675b;
+}
+
+.category-chip {
+    -fx-background-color: #efe6d4;
+    -fx-background-radius: 3;
+    -fx-padding: 2 8 2 8;
+    -fx-font-size: 11px;
+    -fx-text-fill: #5a4a2c;
+}
+
+.price-tag {
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1d3a2f;
+}
+
+.button.card-add {
+    -fx-background-color: transparent;
+    -fx-border-color: #1d3a2f;
+    -fx-border-width: 1.5;
+    -fx-text-fill: #1d3a2f;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 4 10 4 10;
+}
+
+.button.card-add:hover {
+    -fx-background-color: #1d3a2f;
+    -fx-text-fill: #f4efe6;
+}
+
+/* ========== Login ========== */
+.login-page {
+    /* Plain paper background behind the sign-in card. */
+    -fx-background-color: #f4efe6;
+}
+
+.login-card {
+    -fx-padding: 28 12 16 12;
+}
+
+.login-card .brand-logo {
+    -fx-min-width: 40;
+    -fx-min-height: 52;
+    -fx-font-size: 26px;
+}
+
+.login-tagline {
+    -fx-text-fill: #6f675b;
+    -fx-font-size: 13px;
+    -fx-font-style: italic;
+    -fx-text-alignment: center;
+}
+
+/* ========== Checkout ========== */
+.checkout-total {
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1d3a2f;
+}
+
+.outcome-panel {
+    -fx-background-color: #fffcf6;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-border-width: 0 0 0 6;
+    -fx-border-color: #cfc3ae;
+    -fx-padding: 22 24 22 24;
+    -fx-effect: dropshadow(gaussian, #3b2a1422, 16, 0, 0, 4);
+}
+
+.outcome-panel-confirmed { -fx-border-color: #2f6b45; }
+.outcome-panel-warning   { -fx-border-color: #b8892c; }
+.outcome-panel-failed    { -fx-border-color: #9e3b26; }
+.outcome-panel-pending   { -fx-border-color: #6f675b; }
+
+.outcome-title {
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1d3a2f;
+}
+
+.outcome-panel-confirmed .outcome-title { -fx-text-fill: #2f6b45; }
+.outcome-panel-warning .outcome-title   { -fx-text-fill: #8a6a25; }
+.outcome-panel-failed .outcome-title    { -fx-text-fill: #9e3b26; }
+
+.outcome-message {
+    -fx-font-size: 14px;
+    -fx-text-fill: #2b2620;
 }
