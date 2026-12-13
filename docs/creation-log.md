@@ -244,7 +244,7 @@ List and detail responses use the same mapping. This gives clients a defined res
 | `optionalId(value, field)` | Returns `null` when a numeric filter is omitted. Otherwise calls `positiveId()`. |
 | `positiveId(value, field)` | Converts a value to `long` and requires it to be greater than zero. Rejects empty, invalid, and out-of-range values. |
 | `sendError(exchange, status, message)` | Returns `code`, `message`, and `correlationId` using the shared error helper. |
-| `sendJson(exchange, status, response)` | Converts the response to JSON, encodes it as UTF-8, sends the status and content type, and writes the bytes. Uses the byte count for the response length. |
+| `CatalogResponses.sendJson(exchange, gson, status, response)` | Shared by CatalogHandler, AdminBookHandler and CatalogLookupHandler. Converts responses to UTF-8 JSON and sends the status, content type and byte-count response length. |
 
 For example, `GET /books?title=clean%20code&authorId=27` becomes this service call after decoding and validation.
 
@@ -367,9 +367,9 @@ are Compose service names; they do not point to your local PostgreSQL database.
 Schema scripts initialize empty volumes once; later structure changes need
 migrations. Testcontainers remains independent of these Compose databases.
 
-Catalog and Inventory currently run in Compose. Gateway now has a local startup
-application; its Dockerfile and Compose service are a separate step. Auth and
-Order still need runnable entry points. JavaFX stays outside Docker.
+Catalog and Inventory currently run in Compose. Auth and Gateway have local
+startup applications; their Dockerfiles and Compose services are separate steps.
+Order still needs a runnable entry point. JavaFX stays outside Docker.
 
 Verified both image builds and all four container health checks in a separate
 temporary Compose project. Catalog create/read/search and Inventory stock
@@ -542,7 +542,7 @@ Every error returns `{code, message, correlationId}`. `sendError()` maps excepti
 
 `putThenGetStock`, `stockWithoutAdminForbidden`, `unknownStockNotFound`, `reserveHolds`, `shortageOutOfStock`, `sameOrderTwiceDuplicate`, `confirmThenConfirmAgain`, `confirmUnknownOrderNotFound`.
 
-The routes were also checked by hand with `curl` against MySQL in Docker. The Inventory work was merged into `main` through pull request #1.
+The routes were also checked by hand with `curl` against MySQL in Docker. Inventory persistence and HTTP API was merged into `main` through pull request #1.
 
 ## Order: cart and order models
 
@@ -678,7 +678,7 @@ Checkout turns a customer's cart into an order: it reserves stock in Inventory, 
 | --- | --- | --- |
 | `388249f` | Red: client interfaces, fakes, 9 tests, `checkout()` only throws `UnsupportedOperationException` | 9 tests: 3 failures, 6 errors |
 | `57ce8c3` | Green: `CheckoutService` implemented | 9 of 9 pass, order-service 64 of 64 |
-| `26068dc` | Uncertain failures: 8 new tests written first, then the code | Red: 5 of 8 failed (3 already passed). Green: 17 of 17, order-service 73 of 73 |
+| `26068dc` | Uncertain failures (task 48): 8 new tests written first, then the code | Red: 5 of 8 failed (3 already passed). Green: 17 of 17, order-service 73 of 73 |
 
 ### Remote service interfaces
 
@@ -709,7 +709,7 @@ The order ID is the key for every remote call. Inventory accepts one reservation
 
 Every status change is saved at once with `updateStatus()`, so the database always shows how far a checkout got. The helpers `fail()` and `markUnknown()` change and save the status together, so no step can forget the save.
 
-### Uncertain failures
+### Uncertain failures (task 48)
 
 Client adapters throw `ServiceUnavailableException` when a service cannot be reached or does not answer in time. `CheckoutService` catches only this exception, so real bugs still surface.
 
@@ -747,7 +747,7 @@ The payment and inventory fakes are spies: they record how they were called, so 
 
 ## Order: HTTP service and contracts
 
-This work connects Order to the other services over HTTP, adds the simulated Payment endpoint, exposes carts and orders through an HTTP API, and starts Order as a service. The clients, Payment and the handlers were built test first.
+Order HTTP integration connects Order to the other services over HTTP, adds the simulated Payment endpoint, exposes carts and orders through an HTTP API, and starts Order as a service. The clients, Payment and the handlers were built test first.
 
 | Commit | Step | Result |
 | --- | --- | --- |
@@ -761,7 +761,7 @@ This work connects Order to the other services over HTTP, adds the simulated Pay
 | `0845c1e` | Shared Inventory contracts, consumer test and provider verification | Consumer 8 of 8, provider 7 of 7 |
 | `db10470` | More timeout margin in the client tests | Fixes a failure when the first request of a run was slow |
 
-### HTTP clients
+### HTTP clients (tasks 52 and 55)
 
 Each client is an Adapter: it turns an HTTP answer into the type its interface expects. All three take an `HttpClient`, a base URL and a timeout through the constructor.
 
@@ -774,7 +774,7 @@ Each client is an Adapter: it turns an HTTP answer into the type its interface e
 
 The request and response records are private inside each client, so the other services' JSON shapes do not spread through Order. Tests use WireMock as a fake server, including slow answers and broken connections.
 
-### Simulated Payment
+### Simulated Payment (task 53)
 
 | Class | Responsibility |
 | --- | --- |
@@ -784,7 +784,7 @@ The request and response records are private inside each client, so the other se
 
 Answers are kept in memory, which is enough for a simulation. The limit comes from configuration, so demos and tests can force a refusal.
 
-### Cart and Order API
+### Cart and Order API (task 54)
 
 | Request | Success | Errors |
 | --- | --- | --- |
@@ -821,7 +821,7 @@ The server uses a pool of 16 threads. With the default single thread, a checkout
 
 `OrderApplicationIT` starts the real application with PostgreSQL and WireMock for Catalog and Inventory. It checks the health endpoint, a full purchase, a refused payment that releases stock, Inventory being down (202), and an unknown route.
 
-### Inventory contracts
+### Inventory contracts (tasks 55 and 56)
 
 `contracts/inventory-api/mappings/` holds seven WireMock files. Each file has a request, the expected response, and a `metadata.given` block with the stock and reservations that must exist first.
 
@@ -842,7 +842,7 @@ The server uses a pool of 16 threads. With the default single thread, a checkout
 
 If Inventory changes an answer, the provider test fails; if the client changes what it expects, the consumer test fails.
 
-### HTTP service and contract tests
+### Order HTTP integration tests
 
 | Test class | Tests |
 | --- | --- |
@@ -856,7 +856,7 @@ The handler tests reuse the service fakes, which were made public for that.
 
 ## JavaFX: cart, checkout, orders and stock
 
-This work adds the customer and admin screens that use Order and Inventory: cart, checkout, order history, all orders and stock. They follow the structure Youness set up in `bookstore-client`: a View owns the controls, a Controller wires the actions, and controllers depend on API interfaces. Every request goes through the Gateway.
+This work adds the customer and admin screens that use Order and Inventory: cart, checkout, order history, all orders and stock. They follow the existing structure in `bookstore-client`: a View owns the controls, a Controller wires the actions, and controllers depend on API interfaces. Every request goes through the Gateway.
 
 | Commit | Step | Result |
 | --- | --- | --- |
@@ -865,7 +865,7 @@ This work adds the customer and admin screens that use Order and Inventory: cart
 | `99c849f` | `CheckoutOutcome` | 14 new tests, 147 of 147 |
 | `bec3769` | Cart, checkout, orders and stock screens | 16 new tests, 163 of 163 |
 | `fc5a07f` | Screens connected to `Navigator` and the catalogue | 163 of 163 |
-| `a8e8d44` | Merge with Youness's automatic token renewal | Conflicts in `BookstoreApplication` and `Navigator` resolved by keeping both sides. 176 of 176 |
+| `a8e8d44` | Merge with automatic token renewal | Conflicts in `BookstoreApplication` and `Navigator` resolved by keeping both sides. 176 of 176 |
 | `077e10f` | The new screens renew tokens automatically | 176 of 176 |
 
 ### API wrappers
@@ -913,8 +913,8 @@ An unfinished order is never shown as a success. A 503 or a lost connection does
 | Checkout | `CheckoutView`, `CheckoutController` | Summary from the same `CartViewModel`; "Place order" shows the outcome in green, orange or red and clears the cart only when the order is CONFIRMED. |
 | My orders, All orders | `OrdersView`, `OrdersController` | One view and controller for both. `forCustomer` loads `history`, `forAdmin` loads `allOrders` and adds a Customer column. |
 | Stock | `AdminStockView`, `AdminStockController` | Catalog books on the left; selecting one loads its stock (on hand, available, held); saving sends the new count. A missing record shows "No stock record yet", and a count below the held copies is shown as rejected. |
-| Catalogue menu | `CustomerMenuView`, `CustomerMenuController` | Quantity, "Add to cart", "My cart" and "My orders" above Youness's catalogue. |
-| Admin menu | `AdminMenuView` | "Stock" and "All orders" above Youness's admin books screen. |
+| Catalogue menu | `CustomerMenuView`, `CustomerMenuController` | Quantity, "Add to cart", "My cart" and "My orders" above the catalogue. |
+| Admin menu | `AdminMenuView` | "Stock" and "All orders" above the admin books screen. |
 
 | Shared class | Responsibility |
 | --- | --- |
@@ -922,7 +922,7 @@ An unfinished order is never shown as a success. A 503 or a lost connection does
 | `ErrorMessages` | Turns an error into a short sentence and the correlation ID, without showing technical details such as addresses. |
 | `OrderViewModel` | One order row: status label, "Dune × 2, Emma × 1", total, and payment reference or failure reason. |
 | `Columns` | Builds a text table column. |
-| `LoginCalls` | Runs a request through Youness's `SessionTokens` for the login that opened the screen, so the access token is renewed automatically. |
+| `LoginCalls` | Runs a request through the shared `SessionTokens` for the login that opened the screen, so the access token is renewed automatically. |
 
 ### Navigation
 
@@ -932,7 +932,7 @@ Login ─┬─ customer → Catalogue + [Add to cart | My cart | My orders]
        └─ admin → Manage books + [Stock | All orders]
 ```
 
-`Navigator` receives `CartClient`, `OrderClient`, `StockClient` and `SessionTokens`, and keeps one `CartViewModel` shared by the cart and checkout screens, created again at each login. The new menus are placed around Youness's screens in a `BorderPane`, so his views are unchanged; `CatalogController` only gained `selectedBookProperty()`.
+`Navigator` receives `CartClient`, `OrderClient`, `StockClient` and `SessionTokens`, and keeps one `CartViewModel` shared by the cart and checkout screens, created again at each login. The new menus are placed around the existing screens in a `BorderPane`, so the existing views are unchanged; `CatalogController` only gained `selectedBookProperty()`.
 
 ### Client tests
 
@@ -949,13 +949,13 @@ JavaFX controls cannot be created in a plain unit test, so the screens themselve
 
 This work runs Order with the rest of the stack in Docker Compose, proves the required purchase scenario through the Gateway, and adds continuous integration for Order, Inventory and the full stack.
 
-| Commit | Author | Step |
-| --- | --- | --- |
-| `126cf06` | Adam | Order packaging, Dockerfile, `order-db` and `order` in Compose |
-| `64917fd` | Youness | Gateway routes to Order and Inventory |
-| `5148187`, `fc7d428` | Youness | Order `.dockerignore`; Gateway connected to Order and Inventory in Compose |
-| `c6b128b` | Adam | Purchase E2E test |
-| `c7e260d` | Adam | Order, Inventory and E2E workflows |
+| Commit | Step |
+| --- | --- |
+| `126cf06` | Order packaging, Dockerfile, `order-db` and `order` in Compose |
+| `64917fd` | Gateway routes to Order and Inventory |
+| `5148187`, `fc7d428` | Order `.dockerignore`; Gateway connected to Order and Inventory in Compose |
+| `c6b128b` | Purchase E2E test |
+| `c7e260d` | Order, Inventory and E2E workflows |
 
 ### Order in Docker and Compose
 
@@ -1081,19 +1081,16 @@ The first `v1.0.0` run built the `.deb`, the `.dmg` and the Compose file, but in
 - **Idempotency key.** The order ID identifies every remote call, so a retry cannot reserve or charge twice.
 - **Test-driven development.** Checkout, the HTTP clients, Payment and the handlers were written test first, recorded in separate Red and Green commits.
 - **Consumer-driven contracts.** One set of WireMock files describes what Order expects from Inventory. Order's client is tested against the files, and the real Inventory is verified against the same files.
-- **Observer.** `CartViewModel` exposes JavaFX properties; the cart and checkout screens bind to them and update when the lines change.
-- **Model-View-Controller.** Each JavaFX screen has a View for the controls, a Controller for the actions, and view models such as `CartViewModel` and `OrderViewModel` for displayed data.
-- **Strategy.** `OrdersController` receives an `OrderSource` (`history` or `allOrders`), so one controller serves both the customer and the admin order lists.
 
 ### SOLID principles
 
 | Principle | How Inventory and Order use it |
 | --- | --- |
-| Single Responsibility | Models hold rules, services coordinate, repositories handle SQL, handlers translate HTTP. Reading orders (`OrderQueryService`) is separate from editing carts (`CartService`) and from checkout. In the Order API, `IdentityHeaders` reads identity, `ApiError` maps errors and `JsonExchange` handles JSON. In the client, views draw, controllers react, `BackgroundRunner` runs requests and `CheckoutOutcome` explains results. |
+| Single Responsibility | Models hold rules, services coordinate, repositories handle SQL, handlers translate HTTP. Reading orders (`OrderQueryService`) is separate from editing carts (`CartService`) and from checkout. In the Order API, `IdentityHeaders` reads identity, `ApiError` maps errors and `JsonExchange` handles JSON. |
 | Open/Closed | A new storage backend means a new repository class; the services do not change. |
 | Liskov Substitution | The fakes and the SQL repositories honour the same contracts, for example newest-first history and `Optional.empty()` for a missing cart. |
-| Interface Segregation | `StockRepository` and `ReservationRepository` are separate. `CartRepository` and `OrderRepository` are separate. In the client, `CartClient`, `OrderClient` and `StockClient` are separate even though `OrderApi` implements two of them. |
-| Dependency Inversion | Services receive interfaces through their constructors. Tests pass fakes; the application passes MySQL or PostgreSQL implementations. Client controllers receive API interfaces, and `BookstoreApplication` creates the concrete APIs. |
+| Interface Segregation | `StockRepository` and `ReservationRepository` are separate. `CartRepository` and `OrderRepository` are separate. |
+| Dependency Inversion | Services receive interfaces through their constructors. Tests pass fakes; the application passes MySQL or PostgreSQL implementations. |
 
 ## Progress overview
 
@@ -1116,6 +1113,7 @@ The first `v1.0.0` run built the `.deb`, the `.dmg` and the Compose file, but in
 | Auth models, PBKDF2, registration/login, PostgreSQL, HTTP and refresh/logout | Youness | Implemented and tested: 64 unit cases and 32 integration cases. |
 | Gateway/Auth/Catalog E2E | Youness | Six real-service cases passing against isolated PostgreSQL containers. |
 | JavaFX login, catalogue, covers, admin books, authors and categories, automatic token renewal | Youness | Done. |
+
 ### Gateway: public Catalog routing and Facade role
 
 The API Gateway now forwards public Catalog requests through one entry point.
@@ -1154,10 +1152,10 @@ body and supported headers, including `Retry-After`. It generates a shared JSON
 
 The public routes are `GET /books`, `GET /books/{id}`, `GET /authors` and
 `GET /categories`. Gateway's own `GET /health` returns 200 without calling
-Catalog. Admin and internal routes are unavailable through this version.
-Authentication and role checks will be connected when Auth is ready. Gateway
-can combine a Facade role with proxy behavior; its name alone does not prove a
-design pattern.
+Catalog. Gateway also forwards public Auth registration/login and protects admin
+book writes by validating Bearer tokens with Auth and checking ADMIN. Internal
+routes remain unavailable through public Gateway routing. Gateway can combine a
+Facade role with proxy behavior; its name alone does not prove a design pattern.
 
 The 17 HTTP tests passed with a local Catalog stub, without Docker or PostgreSQL.
 They check query forwarding, JSON fields, exact body preservation, upstream
@@ -1210,9 +1208,9 @@ This class processes incoming HTTP requests and communicates with Catalog.
 
 | Constructor or method | Big idea |
 |---|---|
-| `GatewayHandler(catalog, client, gson)` | Validates Catalog's address and stores the dependencies needed for forwarding. |
+| `GatewayHandler(catalog, auth, client, gson)` | Validates both service addresses and stores the dependencies needed for forwarding and authentication. |
 | `handle(HttpExchange exchange)` | Manages the correlation ID, route recognition, method checking, health response, forwarding and closing the exchange. |
-| `forward(exchange, id)` | Sends the path and raw query to Catalog, then returns its status, body and supported response headers to the client. |
+| `forward(exchange, id, identity, destination)` | Sends the method, raw query, body and verified identity to the selected service, then returns its status, body and supported headers. |
 | `unavailable(exchange, id, exception)` | Logs a failed call to Catalog with its correlation ID and returns `503 SERVICE_UNAVAILABLE`. |
 | `sendError(exchange, status, code, message, id)` | Builds and sends a Gateway-generated JSON error. |
 | Nested `ErrorResponse` record | Holds `code`, `message` and `correlationId` before Gson converts the error into JSON. |
@@ -1265,11 +1263,12 @@ are not required for these checks.
 
 These foundation files represent users, define storage contracts and verify
 passwords. Registration, login and token services are described in the following
-section. Database implementations and HTTP endpoints remain the next steps.
+section. PostgreSQL implementations and HTTP endpoints are now added and
+described in the persistence/HTTP section below.
 
 ```text
-Future registration -> PasswordHasher -> PasswordHash -> UserRepository
-Future login -> Read User -> Verify password -> Create session
+Registration -> PasswordHasher -> PasswordHash -> UserRepository
+Login -> Read User -> Verify password -> Create session
 ```
 
 #### 1. Role.java
@@ -1315,7 +1314,7 @@ Tests can check these boundaries without waiting.
 
 #### 5. SessionResult.java
 
-Represents the future successful login result: raw token, user ID and role.
+Represents the successful login service result: raw token, user ID and role.
 
 | Constructor or method | Big idea |
 |---|---|
@@ -1333,7 +1332,7 @@ Represents the specific failure that an email already has an account.
 |---|---|
 | `EmailAlreadyUsedException()` | Creates an exception with the message `Email already registered`. |
 
-The future repository and registration service will use it to distinguish
+The PostgreSQL user repository and registration service use it to distinguish
 duplicate emails from other failures.
 
 #### 7. UserRepository.java
@@ -1347,7 +1346,7 @@ Defines user persistence operations without choosing a storage implementation.
 | `add(normalizedEmail, passwordHash, role)` | Saves a new user, generates its ID and returns the saved user. Duplicate emails must be rejected. |
 
 This interface describes a contract; it does not execute SQL or save records.
-Future PostgreSQL and in-memory implementations can implement the same contract.
+The PostgreSQL implementation and in-memory test implementation use this contract.
 
 #### 8. TokenRepository.java
 
@@ -1358,14 +1357,14 @@ Defines session persistence operations.
 | `save(session)` | Stores a session without overwriting an existing token hash. |
 | `findByTokenHash(tokenHash)` | Finds its session; returns `null` when unknown. |
 
-The future token service will hash a supplied token before looking it up. This
+TokenService hashes a supplied token before looking it up. This
 interface does not generate tokens or check expiration.
 
 #### 9. PasswordHasher.java
 
 Defines the password-hashing contract independently of PBKDF2 implementation
-details. The future AuthService can receive this interface through its
-constructor, supporting dependency injection and DIP.
+details. AuthService receives this interface through its constructor, supporting
+dependency injection and DIP.
 
 | Method | Big idea |
 |---|---|
@@ -1439,8 +1438,8 @@ password data.
 ### Auth registration, login and token validation: files and methods
 
 These files separate account registration/login, token management and testing.
-They implement Java service operations; PostgreSQL repositories and HTTP
-endpoints are not implemented yet.
+They implement Java service operations, now connected to PostgreSQL repositories
+and HTTP endpoints as described in the next section.
 
 ```text
 Registration -> AuthService -> PasswordHasher -> UserRepository
@@ -1469,8 +1468,8 @@ Represents failed authentication.
 | `AuthenticationException(message)` | Creates an exception carrying a public authentication-error message. |
 
 The messages are `Invalid email or password` for refused login and
-`Invalid or expired token` for failed token validation. The future HTTP handler
-will map this exception to `401 UNAUTHENTICATED`.
+`Invalid or expired token` for failed token validation. AuthHandler
+maps this exception to `401 UNAUTHENTICATED`.
 
 #### 3. AuthService.java
 
@@ -1577,3 +1576,531 @@ These produce 14 test cases without sleeping. Together with the 18 foundation
 tests and 24 registration/login cases, Auth now has 56 test cases. Run
 `mvn -pl auth-service -am test` from the repository root; no Docker or database
 is required for these tests.
+
+### Auth PostgreSQL, HTTP and protected Gateway routes
+
+The persistence and HTTP draft is now added to the actual modules. Auth owns a
+separate database containing users and sessions. Gateway forwards public Auth
+requests and validates tokens before forwarding admin book writes. The
+[authentication diagrams](auth-flow.md) show registration, login and permission
+checks.
+
+| File | Responsibility and methods |
+|---|---|
+| `auth-service/pom.xml` | Adds Gson, the PostgreSQL driver, Testcontainers and Failsafe for database integration tests. |
+| Auth `db/schema.sql` | Creates users with generated IDs, normalized unique emails, password-hash fields and role constraints; creates unique token sessions with user foreign keys and expiration timestamps. |
+| Auth `config/DatabaseConnection.java` | Constructor stores valid connection settings; `getConnection()` opens a JDBC connection through DriverManager. |
+| `PostgresUserRepository` | `findByEmail()` normalizes email; `findById()` looks up an ID; `find()` executes shared prepared lookups; `add()` inserts and returns the generated ID; `readUser()` rebuilds domain objects. Only the email uniqueness violation becomes EmailAlreadyUsedException. |
+| `PostgresTokenRepository` | `save()` inserts a session; `findByTokenHash()` reads one or returns null. Converts model Instant values through OffsetDateTime for PostgreSQL TIMESTAMPTZ. |
+| `AuthMessages` | Explicit credential/token request records and safe registration, login, identity and error responses. Sensitive request/login toString methods are redacted. |
+| `AuthHandler` | `handle()` checks paths/methods/content type, manages correlation IDs and dispatches operations; `handleCredentials()` handles registration/login and clears the password array in finally; `readStrings()` rejects malformed JSON, missing/duplicate/unknown fields and non-string values; `json()` writes UTF-8 responses; `error()` creates the common error body; `failure()` logs and maps SQL failures to 503 and unexpected application failures to 500. |
+| `AuthApplication` | `main()` reads database settings and port; `start(database, port)` uses UTC and 30 minutes; the extended `start()` injects a clock and lifetime for tests and wires repositories, services, strict Gson and the HTTP server. |
+| Updated `GatewayApplication` | Reads AUTH_URL and CATALOG_URL. The new start overload accepts both addresses; the existing overload keeps the default Auth address for earlier callers. |
+| Updated `GatewayHandler` | `allowedMethod()` whitelists routes; `handle()` coordinates routing and admin checks; `authenticate()` calls Auth and validates its identity response; `forward()` preserves method/body/query and copies only selected headers; `send()` handles outgoing calls; `baseAddress()` checks configuration; `error()` returns correlated errors. Nested Unavailable records a downstream failure. |
+| `AuthRepositoryIT` | Tests lookup, generated IDs, hash round trips, normalized duplicates, timestamp round trips, session uniqueness, foreign keys and role constraints using PostgreSQL Testcontainers. |
+| `AuthApiIT` | Tests real HTTP registration/login/validation, strict JSON, safe DTOs, paths/methods/content type, expiry, deleted users, correlated database failures and corrupted stored hash handling. |
+| `GatewaySecurityTest` | Uses Auth/Catalog stubs to check token/role refusal, spoofed identity headers, malformed Auth responses, public Auth forwarding, POST/PUT preservation and unavailable Auth. |
+| Existing `GatewayHandlerTest` | Keeps the public forwarding checks. Its unknown admin route is now `/admin/unknown`; `/admin/books` is recognized and GET there returns 405 with Allow POST. |
+
+User insertion and standalone access-session insertion each use one SQL statement.
+Refresh-session creation and rotation use one connection with auto-commit disabled:
+commit saves the complete token pair; rollback discards all partial writes.
+
+| Request or condition | Result |
+|---|---|
+| POST /auth/register with valid email/password | 201 with userId; always creates CUSTOMER. |
+| Duplicate normalized email | 409 CONFLICT. |
+| POST /auth/login with valid credentials | 200 with access/refresh tokens, expiration times, userId and role. |
+| POST /auth/refresh with an unused valid refresh token | 200 with replacement tokens; the original seven-day deadline stays unchanged. |
+| Reuse of a consumed refresh token | 401; revokes that login and its access tokens. |
+| POST /auth/logout with a known refresh token | 204; revokes that login. Repeating logout is safe. |
+| POST /internal/auth/validate directly on Auth | 200 with verified identity, or 401 for invalid/expired tokens. |
+| Internal route through public Gateway | 404. |
+| Admin book write with missing/invalid/expired token | 401, with no Catalog write forwarded. |
+| Admin book write with CUSTOMER token | 403. |
+| Admin book write with verified ADMIN token | Forwarded to Catalog with trusted user ID and role. |
+| Auth unavailable during a protected request | 503; no protected request is forwarded. |
+
+Caller-supplied X-User-Id and X-User-Role are not copied. Gateway obtains identity
+from Auth and supplies its own verified headers. Auth checks the user's current
+role on each validation. Business-service ports must stay on the trusted
+internal network in deployment.
+
+Before refresh support, verification in the actual modules passed: Auth had 56 unit tests and 25
+PostgreSQL/HTTP integration cases; Gateway had 28 component cases. The isolated
+full-flow check also passed using real Auth, Gateway and Catalog with separate
+Auth/Catalog databases. It checked customer rejection, admin create/edit,
+correlation IDs and blocked writes after Auth stopped.
+
+Run `mvn -pl auth-service,api-gateway -am verify` with Docker running. Local Auth
+startup requires an empty bookstore_auth database initialized once with its
+schema and DB_URL/DB_USER/DB_PASSWORD. The schema does not run at normal startup.
+Auth defaults to port 8083; Gateway uses AUTH_URL=http://localhost:8083.
+Auth/Gateway Compose wiring and JavaFX registration/login/logout are now implemented.
+Automatic client refresh remains separate work. Customer book browsing, title
+search, details and admin book creation/editing are now implemented.
+
+### Refresh tokens
+
+| File or method | What it does / Why we use it |
+|---|---|
+| `RefreshSession` | Holds a refresh-token hash, login family, user, fixed deadline and consumption/revocation flags. A family groups tokens from one login. |
+| `RefreshTokenRepository` | Defines atomic creation, refresh lookup, rotation and revocation without coupling the service to PostgreSQL. |
+| `PostgresRefreshTokenRepository.create()` | Saves the login family and both token hashes in one transaction. Returns only after commit. |
+| `findRefresh()` / `read()` | Looks up the stored refresh hash and joins its login state. Never stores the raw token. |
+| `rotate()` | Locks the login row using `FOR UPDATE`, rereads the token, consumes it and saves replacements atomically. Reuse commits revocation before returning failure. |
+| `revoke()` | Marks one login family revoked; other logins remain independent. |
+| `insertPair()` / `requirePair()` | Shares JDBC insertion and checks that the replacement access token belongs to the same user and expires within the refresh deadline. |
+| `rollback()` / `failure()` | Discards partial writes and preserves SQL causes for the HTTP 503 error contract. |
+| `TokenService.issueSession()` | Generates independent random access and refresh tokens; stores their SHA-256 hashes. Access lasts 30 minutes by default; refresh lasts seven days. |
+| `refreshToken()` | Checks refresh validity, reads the current user/role and rotates tokens. Keeps the original refresh deadline. |
+| `logout()` | Revokes the login associated with the supplied refresh token. |
+| `newPair()` / `randomToken()` / `access()` / `refresh()` | Generates tokens and builds their safe storage records. Access expiration cannot exceed the login deadline. |
+| `PostgresTokenRepository.findByTokenHash()` | Rejects access tokens linked to a revoked login. |
+| `SessionResult` / `LoginResponse.from()` | Returns both raw tokens and their deadlines; the HTTP DTO uses ISO timestamps. Token values are redacted in toString. |
+| `AuthHandler` / `GatewayHandler` | Exposes and forwards POST refresh/logout with existing strict JSON, method checks, correlation IDs and error handling. Refresh does not require an unexpired access token. |
+| `db/refresh-tokens.sql` | One-time migration for an existing Auth database. Preserves users and old access tokens; login again to get a refresh token. New databases use schema.sql instead. |
+| `RefreshTokenServiceTest`, `AuthApiIT`, `AuthRepositoryIT`, `GatewaySecurityTest` | Checks expiration boundaries, rotation, replay, logout, current roles, rollback, SQL locking, migration and HTTP forwarding. |
+
+This adds backend refresh support without cookies or client changes. A future client
+must keep the replacement tokens, refresh after a protected 401 and retry once.
+It must serialize refresh requests for one login and must not blindly retry a refresh
+after a network failure: the first request may already have consumed the token.
+
+### Auth and Gateway: design patterns and techniques
+
+| Pattern or technique | Where we use it | Why we use it |
+|---|---|---|
+| Repository | `UserRepository`, `TokenRepository`, `RefreshTokenRepository` and their PostgreSQL implementations. | Services save and find domain objects through contracts; SQL stays in persistence classes. Repository is an application architecture pattern. |
+| Strategy structure | `PasswordHasher` and `Pbkdf2PasswordHasher`. `AuthService` calls `hash()` and `verify()` through the interface. | Another implementation can be supplied without rewriting registration or login. PBKDF2 is the currently implemented strategy. |
+| Facade role | Gateway exposes Auth and Catalog through one address. | The client uses one entry point without managing individual service addresses or internal validation calls. |
+| Reverse proxy and protection role | `GatewayHandler.authenticate()` and `forward()`. | Gateway validates access before forwarding protected requests, supplies verified identity and returns the downstream response. This describes its architectural proxy role. |
+| Constructor dependency injection (DI) | Service and handler constructors; `AuthApplication` and `GatewayApplication` supply their dependencies. | Dependencies are assembled outside business logic and can be replaced in tests. DI is a design technique, not a GoF pattern. |
+| Builder: library usage | `GsonBuilder`, `HttpClient.newBuilder()` and `HttpRequest.newBuilder()`. | Configures objects step by step using builders supplied by libraries; we did not implement these builders ourselves. |
+
+For example, `AuthApplication` assembles `AuthService`:
+
+```java
+AuthService auth = new AuthService(
+        users,
+        new Pbkdf2PasswordHasher(),
+        tokens
+);
+```
+
+**DI** describes giving the dependencies to the service through its constructor.
+**Strategy** describes using the supplied password-hashing behavior through the
+`PasswordHasher` interface. These explain different aspects of the same arrangement.
+
+### Auth and Gateway: SOLID principles
+
+| Principle | Where and how we use it | Why we use it |
+|---|---|---|
+| Single Responsibility | `AuthService` coordinates registration/login; `Pbkdf2PasswordHasher` handles passwords; `TokenService` manages sessions; repositories handle persistence; `AuthHandler` handles HTTP. | Changes to password hashing, persistence or HTTP handling have separate places to live. Gateway currently combines routing, authentication calls and forwarding in one handler, so its separation can improve as it grows. |
+| Open/Closed | Another `UserRepository` or `PasswordHasher` implementation can be added and injected without rewriting `AuthService`. | Extends behavior behind existing interfaces. This is partial: adding Gateway routes currently requires editing `GatewayHandler`. |
+| Liskov Substitution | Service tests substitute collection-backed repositories for PostgreSQL repositories through the same interfaces. | Lets services use either implementation, provided both preserve the contracts for missing records, duplicate emails and session operations. Merely implementing an interface does not prove this principle. |
+| Interface Segregation | User storage, access-token storage, refresh-token storage and password hashing have separate interfaces. | Dependencies expose focused operations; a password hasher does not need database methods. |
+| Dependency Inversion | `AuthService` depends on `UserRepository` and `PasswordHasher`; `TokenService` depends on repository interfaces. | Keeps PostgreSQL details behind abstractions and allows test replacements. This is partial: `AuthService` still depends on concrete `TokenService`, and handlers depend on concrete services. |
+
+Auth and Gateway do not currently implement Abstract Factory or Singleton.
+Creating repositories in `AuthApplication` is application wiring; it does not,
+by itself, constitute an Abstract Factory.
+
+### JavaFX: big idea of each file and method
+
+The desktop client displays forms, sends HTTP requests through Gateway and keeps
+the authenticated session in memory. It never connects directly to PostgreSQL.
+
+```text
+BookstoreApplication creates the dependencies
+    -> AuthController handles user actions
+    -> AuthApi describes authentication requests
+    -> GatewayClient sends HTTP to Gateway -> Auth -> PostgreSQL
+
+ClientSession remembers the login; Navigator changes screens.
+```
+
+#### 1. BookstoreApplication.java
+
+Starts JavaFX and assembles the application using constructor dependency injection.
+
+| Method | Big idea |
+|---|---|
+| `main(args)` | Launches the JavaFX runtime. |
+| `start(stage)` | Reads BOOKSTORE_GATEWAY_URL, creates the HTTP client, Auth API, session, navigator and controller, then opens the login window. Defaults to http://localhost:8080. |
+
+#### 2. ClientSession.java
+
+Stores one complete login response in memory. Closing the desktop application
+loses this session; it is not saved to disk.
+
+| Method | Big idea |
+|---|---|
+| `setSession(login)` | Saves the complete authenticated session and rejects null. |
+| `getToken()` | Returns the current access token, or null when signed out. |
+| `getRefreshToken()` | Returns the refresh token, or null when signed out. |
+| `isAdmin()` | Checks whether the stored role is ADMIN so the interface can choose its screen. Gateway independently enforces permissions. |
+| `clear()` | Removes the local session during logout. |
+
+The nested `LoginResponse` record represents Auth's response.
+
+| Constructor or method | Big idea |
+|---|---|
+| `LoginResponse(...)` | Rejects missing or malformed tokens, equal access/refresh tokens, invalid identity, invalid timestamps and access expiration after refresh expiration. |
+| `token()` / `refreshToken()` | Generated record accessors returning the tokens. |
+| `userId()` / `role()` | Generated accessors returning the authenticated identity. |
+| `expiresAt()` / `refreshExpiresAt()` | Generated accessors returning the token deadlines. |
+| `toString()` | Describes the user ID and role without exposing tokens. |
+
+#### 3. GatewayClient.java
+
+Handles HTTP and JSON without depending on JavaFX controls.
+
+| Constructor or method | Big idea |
+|---|---|
+| `GatewayClient(baseUri)` | Validates and stores the Gateway address. Configures strict Gson, connection timeout and no automatic redirects. |
+| `send(method, path, body, token, responseType)` | Validates the path, serializes the body, optionally adds a bearer token, sends HTTP with a timeout, checks the status and deserializes the response. Handles empty successful operations and retains structured error information. |
+
+Error parsing is currently inside `send()`. The nested `ErrorResponse` record
+holds code, message and correlationId; its accessors are generated by Java.
+
+| GatewayException constructor or method | Big idea |
+|---|---|
+| `GatewayException(statusCode, code, correlationId)` | Keeps the unsuccessful HTTP response's status, application error code and tracing identifier together. |
+| `getStatusCode()` | Returns the HTTP status, such as 401 or 503. |
+| `getCode()` | Returns the application error code, such as UNAUTHENTICATED. |
+| `getCorrelationId()` | Returns the identifier used to trace the request in server logs. |
+
+#### 4. AuthApi.java
+
+Describes authentication operations using GatewayClient. AuthApi knows the
+endpoints; GatewayClient knows how to send HTTP.
+
+| Constructor or method | Big idea |
+|---|---|
+| `AuthApi(gateway)` | Receives the HTTP client through its constructor. |
+| `register(email, password)` | Calls POST /auth/register, checks the returned positive user ID and returns it. Sends credentials only; Auth assigns CUSTOMER. |
+| `login(email, password)` | Calls POST /auth/login and returns the complete validated LoginResponse. Rejects an empty result. |
+| `logout(refreshToken)` | Calls POST /auth/logout to revoke the login session. A valid access token is not required. |
+| `RegisterResponse.userId()` | Generated accessor returning the ID from the nested registration-response record. |
+
+#### 5. Navigator.java
+
+Manages the window's content without sending authentication requests. Stage is
+the window, Scene holds its content, and the root is the current screen layout.
+
+| Constructor or method | Big idea |
+|---|---|
+| `Navigator(stage, catalog, session)` | Receives the window, CatalogClient contract and shared session. |
+| `showLogin(view)` | Displays the authentication form supplied by the controller. |
+| `showCatalog(logout)` | Creates CatalogController, displays the customer book table and starts loading books. |
+| `showAdminHome(logout)` | Creates AdminBooksController, displays its view and starts loading books/authors/categories. |
+| `show(root)` | Creates the scene initially, then changes its root. Reusing one scene allows login -> signed-in screen -> login again without assigning the form to a second scene. |
+
+The customer screen now loads books, searches titles and fetches details by ID.
+The staff screen now provides book creation/editing, author/category selection
+and a price input in MAD. Navigator creates controllers; CatalogView and AdminBooksView own their layouts.
+
+#### 6. AuthController.java
+
+Coordinates form actions, API calls, session updates and navigation.
+
+| Constructor or method | Big idea |
+|---|---|
+| `AuthController(authApi, session, navigator)` | Receives dependencies, builds the form and connects buttons to actions. |
+| `showLogin()` | Opens the login form with an empty status message. |
+| `showLogin(message)` | Clears the password, enables the form and displays the supplied message. |
+| `onLogin()` | Requests authentication, stores the returned session and chooses the customer or staff screen. |
+| `onRegister()` | Requests account creation and asks the user to enter the password again to sign in. Registration does not automatically log in. |
+| `onLogout()` | Captures the refresh token and requests server revocation in the background. The screen controller owns its logout button and status; AuthController receives no controls from that screen. |
+| `finishLogout(message)` | Clears session/form data and returns to login. Also permits local sign-out when remote revocation fails, with an explanatory message. |
+| `submitCredentials(action, success, busyMessage)` | Shares input checking, busy-state changes and success/failure handling for login and registration. Strips email whitespace and preserves the password exactly. |
+| `setFormBusy(busy)` | Enables or disables the email/password fields and both authentication buttons together to prevent repeated submissions. |
+| `runInBackground(operation, success, failure)` | Runs an operation on a daemon worker thread using a JavaFX Task. Its callbacks update the interface on the JavaFX application thread. |
+| `Task.call()` | Performs the potentially slow HTTP operation outside the UI thread. Controls are read before starting the task. |
+| `errorMessage(error)` | Converts HTTP and connection failures into understandable messages. |
+| `CredentialsAction.run(address, secret)` | Defines an operation accepting email/password and returning a result of type T, allowing login and registration to share submitCredentials. |
+
+Example login:
+
+```text
+Sara clicks Sign in
+    -> onLogin()
+    -> submitCredentials(): capture fields and disable form
+    -> runInBackground(): start Task
+    -> AuthApi.login()
+    -> GatewayClient.send(): POST /auth/login
+    -> Gateway -> Auth verifies password using PBKDF2 -> PostgreSQL
+    -> Validated LoginResponse
+    -> Success callback stores ClientSession
+    -> Navigator displays the customer screen
+```
+
+A wrong password produces 401 and a form error. A connection failure produces
+an IOException and a request/connection message. Both paths re-enable the form.
+On logout, server revocation is attempted and local session data is cleared.
+
+#### 7. bookstore-client/pom.xml
+
+| Configuration | Big idea |
+|---|---|
+| JavaFX Controls | Provides windows, layouts, controls and JavaFX task support through its dependencies. |
+| Gson | Converts request/response objects to and from JSON. |
+| JUnit | Provides the client testing framework. |
+| JavaFX Maven plugin | Starts BookstoreApplication with javafx:run. |
+| Surefire plugin | Runs client tests. |
+
+#### 8. Client tests
+
+The original mixed test class is split by responsibility. HTTP tests use a small
+local server, without Docker. These tests do not automate graphical navigation.
+
+| File or method | Big idea |
+|---|---|
+| `ClientHttpFixture.start()` / `stop()` | Creates an independent local HTTP server before each HTTP test and stops it afterward. Shares request capture and response setup. |
+| `GatewayClientTest` | 8 cases cover structured errors/correlation IDs, non-JSON failures, Bearer headers, encoded queries, empty success responses and rejected destination paths. |
+| `AuthApiTest` | 20 cases cover login credentials/identity, invalid login bodies and fields, registration requests/IDs, empty login responses and logout failures. |
+| `ClientSessionTest` | Checks initial state, complete session storage, token redaction and clearing identity/tokens. |
+
+The `package-info.java` files describe each package and contain no application
+methods. Automatic refresh is not implemented in this desktop client yet:
+storing a refresh token alone does not renew access or retry protected requests.
+
+### JavaFX customer catalog and MAD price Adapter
+
+| File or method | Big idea / Why we use it |
+|---|---|
+| `BookResponse` | Matches Catalog's book JSON, validates identity/required fields and keeps coverReference optional. |
+| `BookResponse.formattedPrice()` | Converts stored integer centimes into a two-decimal MAD display using BigDecimal. |
+| `CatalogApi.listBooks(title)` / `listBooks(title, authorId, categoryId)` | Calls public GET /books with encoded title and optional positive author/category IDs. All supplied filters apply together; an empty array is a valid empty result. The original overload remains compatible with admin loading. |
+| `CatalogApi.getBook(id)` | Fetches GET /books/{id}. Uses the selected ID, so duplicate titles remain distinct. |
+| `CatalogController` | Connects search, filters, details and logout actions to background Catalog requests. Receives CatalogClient through its constructor. |
+| `CatalogView` | Owns the customer controls, layout and table columns. Prices are labelled MAD and sort numerically. Getters let the controller attach actions. |
+| `getView()` | Supplies the screen layout to Navigator. |
+| `loadCatalog()` | Loads author/category choices in the background, preserves available selected IDs and then loads books. Used on entry and Reload. |
+| `loadBooks()` | Captures title and filter IDs on the UI thread, clears previous rows/cover and searches in a background Task. Distinguishes loading, empty catalog and no matches. |
+| `onFilterChanged()` / `resetFilters()` | Searches after a selection change; Clear filters removes all three filters and sends one new request. Suppresses events while choices are updated programmatically. |
+| `selectedAuthorId()` / `selectedCategoryId()` | Returns a selected identity or null for all authors/categories. Same-name authors remain distinguishable by ID. |
+| `showSelectedBook()` | Fetches the selected book by ID and shows an owned details dialog, including missing-cover information. |
+| `CatalogView.column()` | Shares the String column setup using a value-extraction function. |
+| `runRequest()` | Shares background execution and UI-thread callbacks. Ignores late responses after logout, so they cannot affect the departed screen. |
+| `setBusy()` / `updateDetailsButton()` | Prevents overlapping catalog requests and requires a selected row for details. Sign out stays available during loading. |
+| `errorMessage()` | Separates invalid input, missing book, service failures and connection/response problems. |
+| `CentimePrice` | Adapter Target: the application expects a long-valued getCentimes() operation. |
+| `MadPriceAdapter` | Implements the Target and wraps an existing BigDecimal amount in MAD through constructor composition. |
+| `MadPriceAdapter.getCentimes()` | Moves the decimal point by two and uses longValueExact: rejects fractional centimes and overflow without rounding. The constructor rejects null and negative amounts. |
+| `CatalogApiTest` | 34 cases covering browsing, combined/encoded filters, invalid filter IDs, same-name author choices, authenticated writes, selected author IDs, price conversion, missing tokens, response validation and HTTP failures. |
+| `MadPriceAdapterTest` | Nine cases covering exact conversion, zero, the long boundary, negative/null amounts, fractional centimes and overflow. |
+
+Together with the 28 authentication/HTTP cases, nine price-adapter cases,
+12 BookInput cases and 12 cover-location checks, all 95 client tests pass. MadPriceAdapter is now used in
+AdminBooksController.save() to convert the entered MAD price before writing.
+The customer screen displays stored prices in MAD. Automatic refresh remains pending.
+The new filter interactions, rapid cover selection changes and visual image
+fallbacks require a manual JavaFX check; the automated cover checks exercise
+location resolution without opening a window.
+
+### CoverView.java
+
+| Method | Big idea |
+|---|---|
+| Constructor | Creates an image preview and fallback label beside the customer table. |
+| `clear()` | Cancels the current image and asks the user to select a book. Used when rows are cleared or the user signs out. |
+| `setReference(reference)` | Resolves the cover location and starts JavaFX background image loading. Handles absent or malformed references with fallback text. |
+| `resolveLocation(reference)` | Accepts public HTTP/HTTPS addresses or existing classpath resources. Rejects unsupported schemes and credential-bearing URLs. Relative covers are client resources, not Gateway URLs. |
+| `updateImage(image)` | Shows a loaded image or a failure fallback. Ignores callbacks from a previous selection. |
+| `cancelCurrent()` | Cancels the previous load so a rapidly selected older cover cannot replace the current cover. |
+| `showFallback(message)` | Hides the image and displays missing/loading/error information. |
+| `CoverLocationTest` | Twelve checks for web addresses, packaged resources, unsupported addresses, missing resources and malformed references. Does not verify GUI image decoding. |
+
+The backend still returns coverReference as text. CoverView supports public image
+URLs and resources under bookstore-client/src/main/resources. There is no Gateway
+/covers endpoint yet. Add-to-cart integration and automatic token refresh remain pending.
+
+### JavaFX admin book forms
+
+| File or method | Big idea |
+|---|---|
+| `AuthorResponse` / `CategoryResponse` | Validated lookup choices. Author labels show ID, birth date and nationality so same-name people remain distinguishable. |
+| `BookInput` | Validates/normalizes the full book request, keeps prices in integer centimes and converts blank cover input to null. |
+| `CatalogApi.listAuthors()` / `listCategories()` | Loads the selector data through public Gateway routes. |
+| `CatalogApi.addBook()` / `editBook()` | Sends POST/PUT to protected admin routes with the captured access token. Editing verifies that the returned book ID is unchanged. |
+| `saveBook()` / `readList()` | Shares write request/response checks and typed lookup-list parsing. |
+| `AdminBooksController` / `getView()` | Coordinates admin loading, validation and saving, and supplies AdminBooksView to Navigator. |
+| `AdminBooksView` / `setFormDisabled(disabled)` | Owns the admin controls, labels and layout; enables/disables the form together. Getters let the controller attach behavior. |
+| `loadFormChoices()` | Loads books/authors/categories in a background Task and preserves the selected book by ID where possible. |
+| `fillForm()` / `clearForm()` | Populates edit fields using IDs or resets the form for a new book. |
+| `save(editing)` | Captures fields/token on the UI thread, uses CentimePrice and MadPriceAdapter for exact MAD conversion, and creates or edits in the background. Updates the selector using the saved server response. |
+| `setBusy()` / `updateButtons()` | Prevents overlapping requests, saves without choices and edits without a selected book. Blocks logout during a save; permits it during read-only loading. |
+| `runRequest()` | Shares asynchronous request callbacks, ignoring late results after logout. |
+| `errorMessage()` | Separates invalid input, expired sessions, insufficient permissions and missing books. An uncertain save asks the user to reload/check before resubmitting; writes are not automatically retried. |
+| `BookInputTest` | 12 cases cover normalization, zero price, blank cover clearing, missing/invalid titles, invalid identifiers, negative prices and NUL characters. |
+
+Example: choosing author ID 27 and entering 120.50 MAD sends authorId 27 and
+priceInCentimes 12050. Gateway still verifies ADMIN; client-side screen selection
+does not grant permissions. Controlled admin accounts and existing author/category
+data are required. The graphical interaction still needs a manual check.
+
+### JavaFX: design patterns and techniques
+
+| Pattern or technique | Where we use it | Why we use it |
+|---|---|---|
+| Object Adapter | `CentimePrice`, `MadPriceAdapter` and the wrapped `BigDecimal` in `AdminBooksController.save()`. | Exposes the application's centime-price interface while translating a decimal MAD amount through composition. |
+| Observer: JavaFX library support | `TableView.getItems().setAll(...)` and selection-property listeners in the customer/admin controllers. | Tables react to observable-list changes; selection listeners enable actions or fill fields. We use JavaFX's existing mechanism rather than implementing an Observer framework. |
+| Facade role | `AuthApi` and `CatalogApi` expose operations such as login, listBooks and editBook over `GatewayClient`. | Controllers use application operations without constructing URLs, headers or JSON themselves. Gateway also provides the architectural single-entry-point facade for backend services. |
+| Builder: library usage | `GatewayClient` configures Gson, HttpClient and HttpRequest through library builders. | Configures objects step by step; we did not implement these builders ourselves. |
+| Constructor dependency injection | `BookstoreApplication` creates API clients, session and Navigator; controllers receive their dependencies through constructors. | Keeps application assembly outside individual screen actions. DI is a technique, not by itself a GoF pattern or proof of Dependency Inversion. |
+| MVC-inspired separation | Records/session hold data, CatalogView/AdminBooksView own layouts, controllers handle actions, API classes handle communication, and Navigator switches views. | Separates screen behavior, transport and navigation. Customer/admin layouts are separated from behavior. AuthController still constructs its smaller login form. |
+
+`Navigator` may create a controller and display its `getView()` result as application
+wiring. Customer/admin views own layouts and their controllers coordinate loading;
+Navigator no longer constructs the staff form or its logout controls.
+
+### MAD price Adapter: participants and example
+
+| Adapter participant | Our class or object | Responsibility |
+|---|---|---|
+| Target | `CentimePrice` | Defines the operation expected by the application: `long getCentimes()`. |
+| Adaptee | An existing Java `BigDecimal` representing MAD. | Provides decimal arithmetic through an interface different from the application's centime-price contract. |
+| Adapter | `MadPriceAdapter implements CentimePrice` | Holds the Adaptee in a field, receives it through the constructor and translates getCentimes into exact decimal operations. |
+| Client | `AdminBooksController.save()` | Uses the Target interface and passes the converted result to BookInput. |
+
+```java
+CentimePrice enteredPrice = new MadPriceAdapter(
+        new BigDecimal(price.getText().strip()));
+long priceInCentimes = enteredPrice.getCentimes();
+```
+
+| Entered MAD amount | Result |
+|---|---|
+| `120.50` | 12050 centimes sent to Catalog. |
+| `0` | Zero centimes; free books are allowed. |
+| `0.001` | Rejected because fractional centimes would require rounding. |
+| A negative amount or an amount exceeding the long range in centimes | Rejected before sending the write request. |
+
+The API and database continue using integer centimes. Display formatting uses
+`BookResponse.formattedPrice()`. The Adapter is the MAD-input boundary; it is not
+a replacement for server-side validation. Its structure is an interface plus a
+composition-based adapter, rather than the earlier static conversion utility.
+
+### JavaFX: SOLID principles and practical limits
+
+| Principle | Where and how we use it | Why we use it / Current limit |
+|---|---|---|
+| Single Responsibility | Navigator switches views; CatalogView/AdminBooksView own layouts; controllers coordinate screen behavior; AuthApi/CatalogApi describe requests; GatewayClient handles HTTP; ClientSession stores identity. | Changes have focused locations. Layout changes stay in views; request/selection changes stay in controllers. |
+| Open/Closed | `CentimePrice` provides a contract for another price adapter; response/column helpers accept functions instead of duplicating setup. | Supports focused extension. AdminBooksController currently constructs MadPriceAdapter directly, so choosing another implementation still requires a wiring change. |
+| Liskov Substitution | MadPriceAdapter fulfills CentimePrice by returning integer centimes for valid supported amounts and rejecting invalid input. | Tests exercise it through the Target interface. Only one price-adapter implementation exists, so this is not evidence that every future implementation will satisfy substitution. No clear violation was established in the reviewed client code. |
+| Interface Segregation | CentimePrice has one operation; controller callbacks describe focused actions. | Callers depend on small contracts. A narrow AuthOperations interface remains a possible improvement for fake-based controller tests. |
+| Dependency Inversion | The price-conversion variable uses CentimePrice; dependencies are supplied through constructors. | Customer/admin controllers and Navigator depend on CatalogClient, implemented by CatalogApi. AuthController still depends on concrete AuthApi; constructor injection alone does not make that dependency abstract. |
+
+### Design follow-ups: not implemented yet
+
+| Improvement | When it is useful |
+|---|---|
+| A Gateway Route record containing path, method, destination and access rule | When adding Order/Inventory routes, centralize currently separated routing decisions. This improves extension without requiring a routing framework. |
+| An AuthOperations interface implemented by AuthApi | When adding controller tests with simple fakes, provide a narrow replaceable authentication dependency. Existing HTTP client tests remain useful. |
+| Explicit refresh dependencies in every full-session TokenService constructor | Revisit the shorter constructor's runtime instanceof detection so a full-session service cannot be accidentally created without refresh storage. Preserve or redesign the access-only tests deliberately. |
+
+Catalog's existing Abstract Factory and Book Builder, and Auth's PasswordHasher
+Strategy structure, remain in place. These describe separate responsibilities;
+there is no need to add a pattern to every class.
+
+### Client responsibility refactor: verification
+
+CatalogClient defines the existing Catalog operations. CatalogApi implements it;
+controllers receive the interface through constructors, so a test can supply a
+fake implementation. No additional factory pattern is needed.
+
+Customer/admin logout handlers update their own controls and invoke a Runnable.
+AuthController handles revocation and session clearing, without receiving another
+screen's Button or Label. Late read callbacks remain ignored after logout, and
+admin logout remains blocked during a save.
+
+Client Maven verify passed: 96 tests, zero failures, errors or skipped tests.
+The split retains the existing HTTP/Auth/session checks; graphical interaction
+still needs a manual check. Gateway routing refactoring remains a follow-up when
+Order/Inventory routes are added.
+
+### Admin author and category creation
+
+The admin book screen includes Add author and Add category buttons. HTTP calls
+run in background Tasks; the form and sign-out are disabled during writes.
+A returned or chosen record is added to its selector and selected by ID, keeping
+the current book title, price and cover fields.
+
+| File or method | What it does / Why we use it |
+|---|---|
+| `AdminLookupDialogs.author()` / `category()` | Builds small modal forms. Author birth date and nationality are optional. |
+| `AdminLookupDialogs.chooseAuthor()` | Shows same-name candidates with their IDs/details and offers different-person confirmation on the first attempt. Cancel leaves the existing selection unchanged. |
+| `AdminBooksController.addAuthor()` / `saveAuthor()` / `selectAuthor()` | Collects input, calls Catalog asynchronously and handles created, reused or candidate outcomes. Selecting a candidate uses its ID. |
+| `AdminBooksController.addCategory()` | Submits a category name and selects the saved category. Existing category names produce a conflict message. |
+| `AuthorInput` / `asDifferentPerson()` | Validates author input and creates an explicitly confirmed request without changing the original value. |
+| `AuthorCreationResponse` / `selectedAuthor()` | Checks that exactly one outcome is present and returns the created/reused author when available. Candidates remain a list. |
+| `CatalogClient` / `CatalogApi.addAuthor()` / `addCategory()` | Defines and implements authenticated POST calls through Gateway. |
+| `GatewayHandler` | Recognizes both new routes, validates the token through Auth, requires ADMIN and forwards only verified identity headers. |
+| `AdminLookupHandler` | Checks exact paths, method, role, JSON content type and strict allowed fields. Maps creation results to explicit response DTOs and preserves correlation IDs. |
+| `CategoryService.addCategory()` | Validates the category name before calling the repository. |
+| `DuplicateCategoryException` | Distinguishes a duplicate category from invalid fields and database failure. PostgreSQL still enforces uniqueness under concurrent requests. |
+
+| Request / outcome | Response |
+|---|---|
+| `POST /admin/authors`: new person | 201 with createdAuthor, null reusedAuthor and empty matches. |
+| Exactly one eligible reusable author | 200 with reusedAuthor. |
+| Candidate selection required | 200 with matches; the admin selects an ID or confirms a different person. |
+| Different-person confirmation | Rechecks the same repository rules and can still return a reused author or candidates. It never bypasses the existing transaction or locks. |
+| `POST /admin/categories`: new category | 201 with generated ID and name. |
+| Category name already exists ignoring case/surrounding spaces | 409 CONFLICT; no additional category is inserted. |
+| Invalid name, date, JSON type, unknown or duplicate field | 400 INVALID_INPUT before writing. |
+| Missing/invalid token through Gateway; customer token | 401; 403 respectively, without forwarding the write. |
+| Database failure | 503 SERVICE_UNAVAILABLE with a generic message and correlation ID. |
+
+The existing AuthorService/PostgresAuthorRepository transaction, commit, rollback
+and matching rules remain responsible for author resolution. Category insertion
+is one SQL statement; its existing database unique index prevents duplicates.
+No schema reset or new database table is required.
+
+Validation: Maven verify passed for Catalog, Gateway and JavaFX: 366 tests,
+zero failures/errors/skips, including PostgreSQL Testcontainers. Rebuilt local
+Catalog/Gateway containers are healthy; protected routes return 401 without a
+token and invalid admin requests return 400. The JavaFX dialogs still need a
+manual window check after restarting the client.
+
+### MVC in our JavaFX client
+
+We use an MVC-style structure, especially in the customer and admin screens.
+
+| Part | Our files | Responsibility / Why we use it |
+|---|---|---|
+| Model data and session state | `BookResponse`, `AuthorResponse`, `CategoryResponse`, `ClientSession` | Represents books, lookup choices and the signed-in session. Response records carry data; they do not implement the backend's business rules. |
+| View | `CatalogView`, `AdminBooksView`, `AdminLookupDialogs` | Owns the controls and layouts displayed to the user. |
+| Controller | `CatalogController`, `AdminBooksController`, `AuthController` | Handles user actions, coordinates background requests and updates the screen or session. |
+
+Supporting classes have separate responsibilities: `CatalogClient` defines the
+Catalog operations, `CatalogApi` implements API calls, `GatewayClient` handles
+HTTP, and `Navigator` switches screens.
+
+Example: searching for a book.
+
+```text
+User clicks Search in CatalogView
+    -> CatalogController captures the title and optional filter IDs
+    -> A background Task calls CatalogClient, implemented by CatalogApi
+    -> GatewayClient sends GET /books through Gateway to Catalog
+    -> Catalog reads PostgreSQL and returns JSON
+    -> CatalogApi returns BookResponse objects
+    -> The Task success callback updates the table's observable list
+       on the JavaFX application thread
+    -> CatalogView displays the results
+```
+
+JavaFX observes changes to the table's item list and updates the displayed rows.
+We use this existing Observer support rather than implementing a custom
+BookListener interface.
+
+This is MVC-style separation, rather than a complete implementation of the
+lecture's observable-model structure. We do not yet have a separate CatalogModel
+owning the observable book list: the displayed results currently live in the
+table's list. AuthController also still constructs its login layout. A future
+CatalogModel could own the current search results and screen state while the
+view observes that list. Catalog's backend would continue enforcing business
+rules and persisting books.
