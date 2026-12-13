@@ -91,7 +91,7 @@ public class CatalogHandler implements HttpHandler {
         List<BookResponse> response = books
                 .searchBooks(filters.get("title"), authorId, categoryId)
                 .stream().map(BookResponse::from).toList();
-        sendJson(exchange, 200, response);
+        CatalogResponses.sendJson(exchange, gson, 200, response);
     }
 
     private void findBook(HttpExchange exchange, String value) throws IOException {
@@ -102,7 +102,7 @@ public class CatalogHandler implements HttpHandler {
             sendError(exchange, 400, exception.getMessage());
             return;
         }
-        sendJson(exchange, 200, BookResponse.from(books.findBookById(id)));
+        CatalogResponses.sendJson(exchange, gson, 200, BookResponse.from(books.findBookById(id)));
     }
 
     private static Map<String, String> parseFilters(String rawQuery) {
@@ -150,10 +150,4 @@ public class CatalogHandler implements HttpHandler {
         CatalogErrors.send(exchange, gson, status, message);
     }
 
-    private void sendJson(HttpExchange exchange, int status, Object response) throws IOException {
-        byte[] body = gson.toJson(response).getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
-        exchange.sendResponseHeaders(status, body.length);
-        exchange.getResponseBody().write(body);
-    }
 }

@@ -1,6 +1,66 @@
 services:
+  auth-db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bookstore_auth
+      POSTGRES_USER: auth
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD in .env}
+    volumes:
+      - auth-data:/var/lib/postgresql
+      - ./auth-service/src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  auth:
+    image: bookstore-auth:local
+    restart: unless-stopped
+    build:
+      context: ./auth-service
+    environment:
+      DB_URL: jdbc:postgresql://auth-db:5432/bookstore_auth?connectTimeout=5
+      DB_USER: auth
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD in .env}
+      AUTH_PORT: "8083"
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://localhost:8083/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  gateway:
+    image: bookstore-gateway:local
+    restart: unless-stopped
+    build:
+      context: ./api-gateway
+    environment:
+      AUTH_URL: http://auth:8083
+      CATALOG_URL: http://catalog:8081
+      GATEWAY_PORT: "8080"
+    ports:
+      - "127.0.0.1:${GATEWAY_HTTP_PORT:-8080}:8080"
+    depends_on:
+      auth:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
   catalog-db:
     image: postgres:18
+    restart: unless-stopped
     environment:
       POSTGRES_DB: bookstore_catalog
       POSTGRES_USER: catalog
@@ -16,6 +76,7 @@ services:
 
   catalog:
     image: bookstore-catalog:local
+    restart: unless-stopped
     build:
       context: ./catalog-service
     environment:
@@ -37,6 +98,7 @@ services:
 
   inventory-db:
     image: mysql:8.0
+    restart: unless-stopped
     environment:
       MYSQL_DATABASE: bookstore_inventory
       MYSQL_USER: inventory
@@ -54,6 +116,7 @@ services:
 
   inventory:
     image: bookstore-inventory:local
+    restart: unless-stopped
     build:
       context: ./inventory-service
     environment:
@@ -74,5 +137,6 @@ services:
       start_period: 10s
 
 volumes:
+  auth-data:
   catalog-data:
   inventory-data:

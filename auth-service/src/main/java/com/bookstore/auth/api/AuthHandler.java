@@ -82,25 +82,7 @@ public final class AuthHandler implements HttpHandler {
                 AuthenticatedUser identity = tokens.validateToken(request.token());
                 json(exchange, 200, new IdentityResponse(identity.userId(), identity.role()));
             } else {
-                CredentialsRequest request = new CredentialsRequest(body.get("email"), body.get("password"));
-                char[] password = request.password().toCharArray();
-                try {
-                    if (register) {
-                        User user;
-                        try {
-                            user = auth.register(request.email(), password);
-                        } catch (IllegalArgumentException exception) {
-                            error(exchange, 400, "INVALID_INPUT", "Invalid registration input");
-                            return;
-                        }
-                        json(exchange, 201, new RegisterResponse(user.id()));
-                    } else {
-                        SessionResult result = auth.login(request.email(), password);
-                        json(exchange, 200, LoginResponse.from(result));
-                    }
-                } finally {
-                    Arrays.fill(password, '\0');
-                }
+                handleCredentials(exchange, body, register);
             }
         } catch (EmailAlreadyUsedException exception) {
             error(exchange, 409, "CONFLICT", "Email already registered");
@@ -116,6 +98,27 @@ public final class AuthHandler implements HttpHandler {
             failure(exchange, exception, sqlFailure);
         } finally {
             exchange.close();
+        }
+    }
+
+    private void handleCredentials(HttpExchange exchange, Map<String, String> body, boolean register) throws IOException {
+        CredentialsRequest request = new CredentialsRequest(body.get("email"), body.get("password"));
+        char[] password = request.password().toCharArray();
+        try {
+            if (!register) {
+                json(exchange, 200, LoginResponse.from(auth.login(request.email(), password)));
+                return;
+            }
+            User user;
+            try {
+                user = auth.register(request.email(), password);
+            } catch (IllegalArgumentException exception) {
+                error(exchange, 400, "INVALID_INPUT", "Invalid registration input");
+                return;
+            }
+            json(exchange, 201, new RegisterResponse(user.id()));
+        } finally {
+            Arrays.fill(password, '\0');
         }
     }
 
