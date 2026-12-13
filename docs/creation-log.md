@@ -377,7 +377,7 @@ write/read succeeded. Stopping PostgreSQL produced correlated 503 responses.
 Records in both databases survived `down` followed by `up`. The temporary test
 containers and volumes were removed afterward.
 
-## Inventory: stock and reservation model (Adam/01)
+## Inventory: stock and reservation model
 
 Inventory tracks how many copies of each book exist and holds copies for an order during checkout. The model and service were written and tested first, with no database and no HTTP.
 
@@ -440,7 +440,7 @@ The stock numbers move like this for book 42 with 5 copies.
 - **Two repository interfaces, one implementation.** `StockRepository` and `ReservationRepository` keep the interfaces small (Interface Segregation). One class implements both so a reservation and its stock change can share one transaction.
 - **Dependency Inversion.** `InventoryService` receives both repositories through its constructor and never creates them.
 
-## Inventory: MySQL persistence (Adam/02)
+## Inventory: MySQL persistence
 
 [`MySqlInventoryRepository`](../inventory-service/src/main/java/com/bookstore/inventory/repository/MySqlInventoryRepository.java) implements both repository interfaces with JDBC and a `DataSource`.
 
@@ -497,7 +497,7 @@ The row changes only if enough copies are available. When zero rows change, `sto
 
 `twoOrdersCannotReserveLastCopy` starts two threads together with a `CountDownLatch`. Both try to reserve the last copy. Exactly one succeeds and `held` ends at 1.
 
-## Inventory: HTTP API (Adam/02)
+## Inventory: HTTP API
 
 ### Routes
 
@@ -542,9 +542,9 @@ Every error returns `{code, message, correlationId}`. `sendError()` maps excepti
 
 `putThenGetStock`, `stockWithoutAdminForbidden`, `unknownStockNotFound`, `reserveHolds`, `shortageOutOfStock`, `sameOrderTwiceDuplicate`, `confirmThenConfirmAgain`, `confirmUnknownOrderNotFound`.
 
-The routes were also checked by hand with `curl` against MySQL in Docker. Adam/02 was merged into `main` through pull request #1.
+The routes were also checked by hand with `curl` against MySQL in Docker. The Inventory work was merged into `main` through pull request #1.
 
-## Order: cart and order models (Adam/03)
+## Order: cart and order models
 
 ### Cart
 
@@ -590,7 +590,7 @@ Title and price are copied into `OrderLine` when the order is placed, so the his
 | `CartTest` | 13 | Merging repeated books, kept order, quantity rules, update and remove, read-only items. Rejected calls leave the cart unchanged. |
 | `OrderTest` | 22 | Creation rules, price snapshot and totals, protected lines, ownership, every valid and invalid transition, final states, `restore`. |
 
-## Order: repositories and services (Adam/03)
+## Order: repositories and services
 
 ### Repository interfaces
 
@@ -631,7 +631,7 @@ Every cart method takes the customer ID, so no method can reach another customer
 | `CartServiceTest` | 10 | `InMemoryCartRepository` stores copies of carts, so a service that forgets `save()` fails its tests. `FakeCatalogClient` knows a fixed set of books. |
 | `OrderQueryServiceTest` | 10 | `InMemoryOrderRepository` hands out IDs from a counter and sorts newest first, like the database. |
 
-## Order: PostgreSQL persistence (Adam/03)
+## Order: PostgreSQL persistence
 
 ### Schema
 
@@ -670,7 +670,7 @@ Both classes take a `DataSource`, like Inventory, so tests and the application c
 | `PostgreSqlCartRepositoryIT` | `missingCartIsEmpty`, `saveAndFindKeepsItemsInOrder`, `saveReplacesPreviousItems`, `emptyCartIsKeptAndEmpty`, `deleteRemovesCart`, `customersHaveSeparateCarts` |
 | `PostgreSqlOrderRepositoryIT` | `nextIdIsUnique`, `createAndFindKeepsLinesAndSnapshot`, `unknownOrderIsEmpty`, `confirmedProgressSurvivesReload`, `failureReasonSurvivesReload`, `historyShowsOnlyOwnOrdersNewestFirst`, `findAllListsEveryOrderNewestFirst`, `sameOrderTwiceRejected`, `updatingUnknownOrderRejected` |
 
-## Order: checkout (Adam/04)
+## Order: checkout
 
 Checkout turns a customer's cart into an order: it reserves stock in Inventory, asks the simulated Payment service to charge, and confirms only when both succeed. It was built test first, in three commits.
 
@@ -678,7 +678,7 @@ Checkout turns a customer's cart into an order: it reserves stock in Inventory, 
 | --- | --- | --- |
 | `388249f` | Red: client interfaces, fakes, 9 tests, `checkout()` only throws `UnsupportedOperationException` | 9 tests: 3 failures, 6 errors |
 | `57ce8c3` | Green: `CheckoutService` implemented | 9 of 9 pass, order-service 64 of 64 |
-| `26068dc` | Uncertain failures (task 48): 8 new tests written first, then the code | Red: 5 of 8 failed (3 already passed). Green: 17 of 17, order-service 73 of 73 |
+| `26068dc` | Uncertain failures: 8 new tests written first, then the code | Red: 5 of 8 failed (3 already passed). Green: 17 of 17, order-service 73 of 73 |
 
 ### Remote service interfaces
 
@@ -709,7 +709,7 @@ The order ID is the key for every remote call. Inventory accepts one reservation
 
 Every status change is saved at once with `updateStatus()`, so the database always shows how far a checkout got. The helpers `fail()` and `markUnknown()` change and save the status together, so no step can forget the save.
 
-### Uncertain failures (task 48)
+### Uncertain failures
 
 Client adapters throw `ServiceUnavailableException` when a service cannot be reached or does not answer in time. `CheckoutService` catches only this exception, so real bugs still surface.
 
@@ -745,9 +745,9 @@ Client adapters throw `ServiceUnavailableException` when a service cannot be rea
 
 The payment and inventory fakes are spies: they record how they were called, so tests can check that payment never happens after a stock refusal and is never repeated after a timeout.
 
-## Order: HTTP service and contracts (Adam/05)
+## Order: HTTP service and contracts
 
-Adam/05 connects Order to the other services over HTTP, adds the simulated Payment endpoint, exposes carts and orders through an HTTP API, and starts Order as a service. The clients, Payment and the handlers were built test first.
+This work connects Order to the other services over HTTP, adds the simulated Payment endpoint, exposes carts and orders through an HTTP API, and starts Order as a service. The clients, Payment and the handlers were built test first.
 
 | Commit | Step | Result |
 | --- | --- | --- |
@@ -761,7 +761,7 @@ Adam/05 connects Order to the other services over HTTP, adds the simulated Payme
 | `0845c1e` | Shared Inventory contracts, consumer test and provider verification | Consumer 8 of 8, provider 7 of 7 |
 | `db10470` | More timeout margin in the client tests | Fixes a failure when the first request of a run was slow |
 
-### HTTP clients (tasks 52 and 55)
+### HTTP clients
 
 Each client is an Adapter: it turns an HTTP answer into the type its interface expects. All three take an `HttpClient`, a base URL and a timeout through the constructor.
 
@@ -774,7 +774,7 @@ Each client is an Adapter: it turns an HTTP answer into the type its interface e
 
 The request and response records are private inside each client, so the other services' JSON shapes do not spread through Order. Tests use WireMock as a fake server, including slow answers and broken connections.
 
-### Simulated Payment (task 53)
+### Simulated Payment
 
 | Class | Responsibility |
 | --- | --- |
@@ -784,7 +784,7 @@ The request and response records are private inside each client, so the other se
 
 Answers are kept in memory, which is enough for a simulation. The limit comes from configuration, so demos and tests can force a refusal.
 
-### Cart and Order API (task 54)
+### Cart and Order API
 
 | Request | Success | Errors |
 | --- | --- | --- |
@@ -821,7 +821,7 @@ The server uses a pool of 16 threads. With the default single thread, a checkout
 
 `OrderApplicationIT` starts the real application with PostgreSQL and WireMock for Catalog and Inventory. It checks the health endpoint, a full purchase, a refused payment that releases stock, Inventory being down (202), and an unknown route.
 
-### Inventory contracts (tasks 55 and 56)
+### Inventory contracts
 
 `contracts/inventory-api/mappings/` holds seven WireMock files. Each file has a request, the expected response, and a `metadata.given` block with the stock and reservations that must exist first.
 
@@ -842,7 +842,7 @@ The server uses a pool of 16 threads. With the default single thread, a checkout
 
 If Inventory changes an answer, the provider test fails; if the client changes what it expects, the consumer test fails.
 
-### Adam/05 tests
+### HTTP service and contract tests
 
 | Test class | Tests |
 | --- | --- |
@@ -853,6 +853,97 @@ If Inventory changes an answer, the provider test fails; if the client changes w
 | `OrderApplicationIT`, `InventoryProviderContractIT` | 5 and 7 |
 
 The handler tests reuse the service fakes, which were made public for that.
+
+## JavaFX: cart, checkout, orders and stock
+
+This work adds the customer and admin screens that use Order and Inventory: cart, checkout, order history, all orders and stock. They follow the structure Youness set up in `bookstore-client`: a View owns the controls, a Controller wires the actions, and controllers depend on API interfaces. Every request goes through the Gateway.
+
+| Commit | Step | Result |
+| --- | --- | --- |
+| `39452eb` | Order and Inventory API wrappers | 18 new tests, client 126 of 126 |
+| `bbc25e7` | `CartViewModel`, and a fix for the null check in the response records | 7 new tests, 133 of 133 |
+| `99c849f` | `CheckoutOutcome` | 14 new tests, 147 of 147 |
+| `bec3769` | Cart, checkout, orders and stock screens | 16 new tests, 163 of 163 |
+| `fc5a07f` | Screens connected to `Navigator` and the catalogue | 163 of 163 |
+| `a8e8d44` | Merge with Youness's automatic token renewal | Conflicts in `BookstoreApplication` and `Navigator` resolved by keeping both sides. 176 of 176 |
+| `077e10f` | The new screens renew tokens automatically | 176 of 176 |
+
+### API wrappers
+
+| Interface | Methods | Used by |
+| --- | --- | --- |
+| `CartClient` | `getCart`, `addToCart`, `updateQuantity`, `removeFromCart` | catalogue menu, cart screen |
+| `OrderClient` | `checkout`, `history`, `findOrder`, `allOrders` | checkout, order history, all orders |
+| `StockClient` | `getStock`, `updateStock` | admin stock |
+
+`OrderApi` implements `CartClient` and `OrderClient`, because both talk to Order; each controller still sees only the methods it needs. `InventoryApi` implements `StockClient`. Both use the shared `GatewayClient`. `ApiArguments` rejects a missing token, a non-positive ID or quantity, and a negative stock before anything is sent.
+
+The response records `CartResponse`, `CartItemResponse`, `OrderResponse`, `OrderLineResponse` and `StockResponse` validate themselves when Gson creates them, for example a known status, a payment reference on a CONFIRMED order, and `available` not above `onHand`. A malformed answer becomes an `IOException` instead of wrong data on screen.
+
+### Observable cart
+
+`CartViewModel` holds the displayed `CartLine` rows and exposes read-only JavaFX properties: `totalInCentimes`, `formattedTotal`, `itemCount`, `empty` and `hasUnavailableBooks`. A `ListChangeListener` recalculates them whenever the lines change, and the cart and checkout screens bind their labels and buttons to them, so no screen refreshes totals by hand.
+
+`show(cart, books)` builds the lines from Order's cart and Catalog's titles and prices. The server's cart is authoritative: after every add, update or remove the controller shows the cart that Order returned. A book that Catalog no longer has is shown as "Unavailable book #id", is left out of the total, and blocks checkout. `MadAmount` formats centimes as "12.50 MAD".
+
+### Checkout outcomes
+
+`CheckoutOutcome` turns what checkout returned into a kind, a title, a message and the order ID.
+
+| Backend answer | Kind | Message |
+| --- | --- | --- |
+| CONFIRMED | `CONFIRMED` | Order number, total and payment reference |
+| FAILED "Not enough stock." | `OUT_OF_STOCK` | Not placed, not charged, lower the quantities |
+| FAILED "Payment refused…" | `PAYMENT_REFUSED` | Not paid, not charged, cart kept |
+| FAILED, other reason | `FAILED` | The server's reason, not charged |
+| OUTCOME_UNKNOWN, PENDING, RESERVED | `UNRESOLVED` | Not confirmed yet, do not pay again, check the order history |
+| 409 `EMPTY_CART` | `EMPTY_CART` | Add books first |
+| 409 `CHECKOUT_IN_PROGRESS` | `IN_PROGRESS` | A previous order is not finished |
+| 404 `BOOK_NOT_FOUND` | `BOOK_UNAVAILABLE` | Remove the book |
+| 401 or an expired session | `SIGNED_OUT` | Sign in again |
+| 503, lost connection, anything else | `UNAVAILABLE` | Check the order history before retrying, with the correlation ID |
+
+An unfinished order is never shown as a success. A 503 or a lost connection does not promise that no order exists, because the Gateway may give up while Order is still working, so the message sends the customer to the history. Stock and payment failures are recognised from the start of the backend's `failureReason`; a `failureCode` field in `OrderResponse` would be more robust.
+
+### Screens
+
+| Screen | Classes | What it does |
+| --- | --- | --- |
+| Cart | `CartView`, `CartController` | Title, price, quantity and line total; update quantity, remove, reload. Checkout is disabled when the cart is empty or has an unavailable book. |
+| Checkout | `CheckoutView`, `CheckoutController` | Summary from the same `CartViewModel`; "Place order" shows the outcome in green, orange or red and clears the cart only when the order is CONFIRMED. |
+| My orders, All orders | `OrdersView`, `OrdersController` | One view and controller for both. `forCustomer` loads `history`, `forAdmin` loads `allOrders` and adds a Customer column. |
+| Stock | `AdminStockView`, `AdminStockController` | Catalog books on the left; selecting one loads its stock (on hand, available, held); saving sends the new count. A missing record shows "No stock record yet", and a count below the held copies is shown as rejected. |
+| Catalogue menu | `CustomerMenuView`, `CustomerMenuController` | Quantity, "Add to cart", "My cart" and "My orders" above Youness's catalogue. |
+| Admin menu | `AdminMenuView` | "Stock" and "All orders" above Youness's admin books screen. |
+
+| Shared class | Responsibility |
+| --- | --- |
+| `BackgroundRunner` | Runs a request off the JavaFX thread and exposes `busyProperty()`. Buttons bind their `disable` to it, and a second request is refused while one is running, so a double click cannot place two orders. |
+| `ErrorMessages` | Turns an error into a short sentence and the correlation ID, without showing technical details such as addresses. |
+| `OrderViewModel` | One order row: status label, "Dune × 2, Emma × 1", total, and payment reference or failure reason. |
+| `Columns` | Builds a text table column. |
+| `LoginCalls` | Runs a request through Youness's `SessionTokens` for the login that opened the screen, so the access token is renewed automatically. |
+
+### Navigation
+
+```text
+Login ─┬─ customer → Catalogue + [Add to cart | My cart | My orders]
+       │               My cart → Checkout → My orders
+       └─ admin → Manage books + [Stock | All orders]
+```
+
+`Navigator` receives `CartClient`, `OrderClient`, `StockClient` and `SessionTokens`, and keeps one `CartViewModel` shared by the cart and checkout screens, created again at each login. The new menus are placed around Youness's screens in a `BorderPane`, so his views are unchanged; `CatalogController` only gained `selectedBookProperty()`.
+
+### Client tests
+
+| Test class | Tests |
+| --- | --- |
+| `OrderApiTest`, `InventoryApiTest` | 12 and 6, against a local HTTP server through `ClientHttpFixture` |
+| `CartViewModelTest` | 7 |
+| `CheckoutOutcomeTest` | 14 |
+| `OrderViewModelTest`, `ErrorMessagesTest` | 7 and 9 |
+
+JavaFX controls cannot be created in a plain unit test, so the screens themselves are not unit tested; their logic lives in the view models and `CheckoutOutcome`, which are. The screens have not yet been used against the running stack, because the Gateway does not route to Order and Inventory yet.
 
 ## Inventory and Order: design patterns and SOLID
 
@@ -869,33 +960,37 @@ The handler tests reuse the service fakes, which were made public for that.
 - **Idempotency key.** The order ID identifies every remote call, so a retry cannot reserve or charge twice.
 - **Test-driven development.** Checkout, the HTTP clients, Payment and the handlers were written test first, recorded in separate Red and Green commits.
 - **Consumer-driven contracts.** One set of WireMock files describes what Order expects from Inventory. Order's client is tested against the files, and the real Inventory is verified against the same files.
+- **Observer.** `CartViewModel` exposes JavaFX properties; the cart and checkout screens bind to them and update when the lines change.
+- **Model-View-Controller.** Each JavaFX screen has a View for the controls, a Controller for the actions, and view models such as `CartViewModel` and `OrderViewModel` for displayed data.
+- **Strategy.** `OrdersController` receives an `OrderSource` (`history` or `allOrders`), so one controller serves both the customer and the admin order lists.
 
 ### SOLID principles
 
 | Principle | How Inventory and Order use it |
 | --- | --- |
-| Single Responsibility | Models hold rules, services coordinate, repositories handle SQL, handlers translate HTTP. Reading orders (`OrderQueryService`) is separate from editing carts (`CartService`) and from checkout. In the Order API, `IdentityHeaders` reads identity, `ApiError` maps errors and `JsonExchange` handles JSON. |
+| Single Responsibility | Models hold rules, services coordinate, repositories handle SQL, handlers translate HTTP. Reading orders (`OrderQueryService`) is separate from editing carts (`CartService`) and from checkout. In the Order API, `IdentityHeaders` reads identity, `ApiError` maps errors and `JsonExchange` handles JSON. In the client, views draw, controllers react, `BackgroundRunner` runs requests and `CheckoutOutcome` explains results. |
 | Open/Closed | A new storage backend means a new repository class; the services do not change. |
 | Liskov Substitution | The fakes and the SQL repositories honour the same contracts, for example newest-first history and `Optional.empty()` for a missing cart. |
-| Interface Segregation | `StockRepository` and `ReservationRepository` are separate. `CartRepository` and `OrderRepository` are separate. |
-| Dependency Inversion | Services receive interfaces through their constructors. Tests pass fakes; the application passes MySQL or PostgreSQL implementations. |
+| Interface Segregation | `StockRepository` and `ReservationRepository` are separate. `CartRepository` and `OrderRepository` are separate. In the client, `CartClient`, `OrderClient` and `StockClient` are separate even though `OrderApi` implements two of them. |
+| Dependency Inversion | Services receive interfaces through their constructors. Tests pass fakes; the application passes MySQL or PostgreSQL implementations. Client controllers receive API interfaces, and `BookstoreApplication` creates the concrete APIs. |
 
 ## Progress overview
 
 | Area | Owner | State |
 | --- | --- | --- |
 | Inventory model, MySQL, HTTP API | Adam | Done, merged through pull request #1. 8 unit tests, 29 integration tests including the provider contract check. |
-| Order cart and order models, repositories, `CartService`, `OrderQueryService`, PostgreSQL persistence | Adam | Done (Adam/03). |
-| Checkout: client interfaces, `CheckoutService`, uncertain failures | Adam | Done (Adam/04), test first. Order now has 73 unit tests and 15 integration tests. |
+| Order cart and order models, repositories, `CartService`, `OrderQueryService`, PostgreSQL persistence | Adam | Done. |
+| Checkout: client interfaces, `CheckoutService`, uncertain failures | Adam | Done, test first. Order now has 73 unit tests and 15 integration tests. |
 | Catalog models, PostgreSQL, read and admin HTTP API, shared errors | Youness | Done. 86 unit tests, 110 integration tests. |
 | Docker images and Compose for Catalog and Inventory | Youness | Done. |
 | Gateway Catalog routing, Auth forwarding and admin authorization | Youness | Implemented and tested. |
-| Order HTTP API, HTTP clients for Catalog, Inventory and Payment, simulated Payment, Inventory contracts | Adam | Done (Adam/05). Order now has 173 unit tests and 20 integration tests. |
+| Order HTTP API, HTTP clients for Catalog, Inventory and Payment, simulated Payment, Inventory contracts | Adam | Done. Order now has 173 unit tests and 20 integration tests. |
 | Gateway routes for `/cart`, `/orders` and `/admin/orders` | Youness | Next. `/internal/payments` stays private. |
-| JavaFX cart, checkout, order history, admin stock and orders | Adam | Next (Adam/06). |
+| JavaFX cart, checkout, order history, admin stock and orders | Adam | Done. The client has 176 unit tests. Not yet used against the running stack. |
+| Order and Inventory in Docker Compose, purchase E2E test | Adam | Next. |
 | Auth models, PBKDF2, registration/login, PostgreSQL, HTTP and refresh/logout | Youness | Implemented and tested: 64 unit cases and 32 integration cases. |
 | Gateway/Auth/Catalog E2E | Youness | Six real-service cases passing against isolated PostgreSQL containers. |
-| JavaFX login, catalogue, covers, admin books, authors and categories | Youness | Started. |
+| JavaFX login, catalogue, covers, admin books, authors and categories, automatic token renewal | Youness | Done. |
 ### Gateway: public Catalog routing and Facade role
 
 The API Gateway now forwards public Catalog requests through one entry point.
