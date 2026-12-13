@@ -1,0 +1,25 @@
+package com.bookstore.client;
+
+import com.bookstore.client.api.GatewayClient;
+import com.bookstore.client.api.AuthApi;
+import com.bookstore.client.controller.AuthController;
+import com.bookstore.client.model.ClientSession;
+import com.bookstore.client.navigation.Navigator;
+import javafx.application.Application;
+import javafx.stage.Stage;
+import java.net.URI;
+
+public final class BookstoreApplication extends Application {
+    @Override public void start(Stage stage) {
+        String gatewayUrl = System.getenv().getOrDefault("BOOKSTORE_GATEWAY_URL", "http://localhost:8080");
+        GatewayClient gateway = new GatewayClient(URI.create(gatewayUrl));
+        ClientSession session = new ClientSession();
+        Navigator navigator = new Navigator(stage);
+        AuthController auth = new AuthController(new AuthApi(gateway), session, navigator);
+        stage.setTitle("Online Bookstore");
+        auth.showLogin();
+        stage.show();
+    }
+
+    public static void main(String[] args) { launch(args); }
+}
