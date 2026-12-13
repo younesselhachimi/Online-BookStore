@@ -16,6 +16,7 @@ import com.bookstore.order.exception.EmptyCartException;
 import com.bookstore.order.exception.ServiceUnavailableException;
 import com.bookstore.order.model.Cart;
 import com.bookstore.order.model.CartItem;
+import com.bookstore.order.model.FailureCode;
 import com.bookstore.order.model.Order;
 import com.bookstore.order.model.OrderLine;
 import com.bookstore.order.repository.CartRepository;
@@ -48,7 +49,7 @@ public class CheckoutService {
 
         ReservationStatus reservation = reserve(order);
         if (reservation == ReservationStatus.OUT_OF_STOCK)
-            return fail(order, "Not enough stock.");
+            return fail(order, FailureCode.OUT_OF_STOCK, "Not enough stock.");
         if (reservation == ReservationStatus.UNKNOWN)
             return markUnknown(order);
 
@@ -57,7 +58,7 @@ public class CheckoutService {
 
         PaymentResult result = pay(order);
         if (result.status() == PaymentStatus.REFUSED)
-            return fail(order, releaseStock(order));
+            return fail(order, FailureCode.PAYMENT_REFUSED, releaseStock(order));
         if (result.status() == PaymentStatus.UNKNOWN)
             return markUnknown(order);
 
@@ -113,8 +114,8 @@ public class CheckoutService {
         return lines;
     }
 
-    private Order fail(Order order, String reason) {
-        order.markFailed(reason);
+    private Order fail(Order order, FailureCode code, String reason) {
+        order.markFailed(code, reason);
         orders.updateStatus(order);
         return order;
     }

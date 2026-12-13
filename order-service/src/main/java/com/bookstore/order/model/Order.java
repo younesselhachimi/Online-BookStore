@@ -13,6 +13,7 @@ public class Order {
     private OrderStatus status = OrderStatus.PENDING;
     private String paymentReference;
     private String failureReason;
+    private FailureCode failureCode;
 
     public Order(long id, long customerId, List<OrderLine> lines) {
         if (id <= 0)
@@ -36,13 +37,14 @@ public class Order {
     }
 
     public static Order restore(long id, long customerId, List<OrderLine> lines, OrderStatus status,
-                                String paymentReference, String failureReason) {
+                                String paymentReference, String failureReason, FailureCode failureCode) {
         if (status == null)
             throw new IllegalArgumentException("Status is required.");
         Order order = new Order(id, customerId, lines);
         order.status = status;
         order.paymentReference = paymentReference;
         order.failureReason = failureReason;
+        order.failureCode = failureCode;
         return order;
     }
 
@@ -57,10 +59,13 @@ public class Order {
         this.paymentReference = paymentReference;
     }
 
-    public void markFailed(String reason) {
+    public void markFailed(FailureCode code, String reason) {
+        if (code == null)
+            throw new IllegalArgumentException("A failure code is required.");
         if (reason == null || reason.isBlank())
             throw new IllegalArgumentException("A failure reason is required.");
         moveTo(OrderStatus.FAILED, OrderStatus.PENDING, OrderStatus.RESERVED, OrderStatus.OUTCOME_UNKNOWN);
+        this.failureCode = code;
         this.failureReason = reason;
     }
 
@@ -100,4 +105,5 @@ public class Order {
     public OrderStatus getStatus() { return status; }
     public String getPaymentReference() { return paymentReference; }
     public String getFailureReason() { return failureReason; }
+    public FailureCode getFailureCode() { return failureCode; }
 }

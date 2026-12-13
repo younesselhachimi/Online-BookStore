@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.bookstore.order.model.FailureCode;
 import com.bookstore.order.model.Order;
 import com.bookstore.order.repository.OrderRepository;
 
@@ -41,7 +42,7 @@ public class InMemoryOrderRepository implements OrderRepository {
 
     private static Order copy(Order order) {
         return Order.restore(order.getId(), order.getCustomerId(), order.getLines(), order.getStatus(),
-                order.getPaymentReference(), order.getFailureReason());
+                order.getPaymentReference(), order.getFailureReason(), order.getFailureCode());
     }
 
     @Override

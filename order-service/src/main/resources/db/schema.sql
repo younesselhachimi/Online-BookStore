@@ -19,8 +19,9 @@ CREATE TABLE IF NOT EXISTS orders (
         CHECK (status IN ('PENDING', 'RESERVED', 'CONFIRMED', 'FAILED', 'OUTCOME_UNKNOWN')),
     payment_reference TEXT,
     failure_reason TEXT,
+    failure_code TEXT CHECK (failure_code IN ('OUT_OF_STOCK', 'PAYMENT_REFUSED')),
     CHECK (status <> 'CONFIRMED' OR payment_reference IS NOT NULL),
-    CHECK (status <> 'FAILED' OR failure_reason IS NOT NULL)
+    CHECK (status <> 'FAILED' OR (failure_reason IS NOT NULL AND failure_code IS NOT NULL))
 );
 
 CREATE INDEX IF NOT EXISTS orders_customer_idx ON orders (customer_id, id DESC);

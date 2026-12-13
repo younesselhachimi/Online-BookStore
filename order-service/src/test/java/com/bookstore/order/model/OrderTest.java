@@ -114,7 +114,7 @@ class OrderTest {
     void outOfStockFailsPendingOrder() {
         Order order = newOrder();
 
-        order.markFailed("OUT_OF_STOCK");
+        order.markFailed(FailureCode.OUT_OF_STOCK, "OUT_OF_STOCK");
 
         assertEquals(OrderStatus.FAILED, order.getStatus());
         assertEquals("OUT_OF_STOCK", order.getFailureReason());
@@ -124,7 +124,7 @@ class OrderTest {
     void refusedPaymentFailsReservedOrder() {
         Order order = reservedOrder();
 
-        order.markFailed("PAYMENT_REFUSED");
+        order.markFailed(FailureCode.PAYMENT_REFUSED, "PAYMENT_REFUSED");
 
         assertEquals(OrderStatus.FAILED, order.getStatus());
     }
@@ -147,7 +147,7 @@ class OrderTest {
 
         Order failed = reservedOrder();
         failed.markOutcomeUnknown();
-        failed.markFailed("PAYMENT_REFUSED");
+        failed.markFailed(FailureCode.PAYMENT_REFUSED, "PAYMENT_REFUSED");
         assertEquals(OrderStatus.FAILED, failed.getStatus());
     }
 
@@ -168,10 +168,18 @@ class OrderTest {
     }
 
     @Test
+    void failNeedsACode() {
+        Order order = newOrder();
+
+        assertThrows(IllegalArgumentException.class, () -> order.markFailed(null, "Not enough stock."));
+        assertEquals(OrderStatus.PENDING, order.getStatus());
+    }
+
+    @Test
     void failNeedsAReason() {
         Order order = newOrder();
 
-        assertThrows(IllegalArgumentException.class, () -> order.markFailed(""));
+        assertThrows(IllegalArgumentException.class, () -> order.markFailed(FailureCode.OUT_OF_STOCK, ""));
         assertEquals(OrderStatus.PENDING, order.getStatus());
     }
 
@@ -187,7 +195,7 @@ class OrderTest {
         Order order = reservedOrder();
         order.markConfirmed("pay-123");
 
-        assertThrows(InvalidTransitionException.class, () -> order.markFailed("PAYMENT_REFUSED"));
+        assertThrows(InvalidTransitionException.class, () -> order.markFailed(FailureCode.PAYMENT_REFUSED, "PAYMENT_REFUSED"));
         assertThrows(InvalidTransitionException.class, order::markOutcomeUnknown);
         assertEquals(OrderStatus.CONFIRMED, order.getStatus());
     }
@@ -195,7 +203,7 @@ class OrderTest {
     @Test
     void restoreRebuildsSavedState() {
         Order order = Order.restore(5, 7, List.of(new OrderLine(42, "Dune", 1500, 1)),
-                OrderStatus.CONFIRMED, "pay-9", null);
+                OrderStatus.CONFIRMED, "pay-9", null, null);
 
         assertEquals(5, order.getId());
         assertEquals(OrderStatus.CONFIRMED, order.getStatus());
@@ -206,13 +214,13 @@ class OrderTest {
     @Test
     void restoreNeedsAStatus() {
         assertThrows(IllegalArgumentException.class, () -> Order.restore(5, 7,
-                List.of(new OrderLine(42, "Dune", 1500, 1)), null, null, null));
+                List.of(new OrderLine(42, "Dune", 1500, 1)), null, null, null, null));
     }
 
     @Test
     void failedOrderIsFinal() {
         Order order = newOrder();
-        order.markFailed("OUT_OF_STOCK");
+        order.markFailed(FailureCode.OUT_OF_STOCK, "OUT_OF_STOCK");
 
         assertThrows(InvalidTransitionException.class, order::markReserved);
         assertThrows(InvalidTransitionException.class, () -> order.markConfirmed("pay-123"));
@@ -233,7 +241,7 @@ class OrderTest {
         assertFalse(confirmed.isUnresolved());
 
         Order failed = newOrder();
-        failed.markFailed("Not enough stock.");
+        failed.markFailed(FailureCode.OUT_OF_STOCK, "Not enough stock.");
         assertFalse(failed.isUnresolved());
     }
 }

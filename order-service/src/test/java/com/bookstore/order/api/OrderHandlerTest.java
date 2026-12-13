@@ -72,6 +72,7 @@ class OrderHandlerTest {
         assertEquals(201, response.statusCode());
         assertEquals("FAILED", object(response).get("status").getAsString());
         assertEquals("Not enough stock.", object(response).get("failureReason").getAsString());
+        assertEquals("OUT_OF_STOCK", object(response).get("failureCode").getAsString());
     }
 
     @Test

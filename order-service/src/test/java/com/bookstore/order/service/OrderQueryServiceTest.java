@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import com.bookstore.order.exception.ForbiddenException;
 import com.bookstore.order.exception.OrderNotFoundException;
+import com.bookstore.order.model.FailureCode;
 import com.bookstore.order.model.AuthenticatedUser;
 import com.bookstore.order.model.Order;
 import com.bookstore.order.model.OrderLine;
@@ -35,7 +36,7 @@ class OrderQueryServiceTest {
         orders.updateStatus(first);
 
         Order second = place(7);
-        second.markFailed("OUT_OF_STOCK");
+        second.markFailed(FailureCode.OUT_OF_STOCK, "OUT_OF_STOCK");
         orders.updateStatus(second);
 
         place(8);

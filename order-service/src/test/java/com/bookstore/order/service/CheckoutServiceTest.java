@@ -14,6 +14,7 @@ import com.bookstore.order.exception.BookNotFoundException;
 import com.bookstore.order.exception.CheckoutInProgressException;
 import com.bookstore.order.exception.EmptyCartException;
 import com.bookstore.order.exception.ServiceUnavailableException;
+import com.bookstore.order.model.FailureCode;
 import com.bookstore.order.model.Cart;
 import com.bookstore.order.model.Order;
 import com.bookstore.order.model.OrderLine;
@@ -105,6 +106,7 @@ class CheckoutServiceTest {
         assertEquals(OrderStatus.FAILED, order.getStatus());
         assertEquals(OrderStatus.FAILED, savedStatus(order));
         assertNotNull(order.getFailureReason());
+        assertEquals(FailureCode.OUT_OF_STOCK, order.getFailureCode());
         assertEquals(0, payment.calls);
         assertTrue(inventory.released.isEmpty());
         assertTrue(carts.findByCustomer(CUSTOMER).isPresent());
@@ -119,6 +121,7 @@ class CheckoutServiceTest {
 
         assertEquals(OrderStatus.FAILED, order.getStatus());
         assertEquals(OrderStatus.FAILED, savedStatus(order));
+        assertEquals(FailureCode.PAYMENT_REFUSED, order.getFailureCode());
         assertEquals(1, inventory.released.size());
         assertEquals(order.getId(), inventory.released.get(0));
         assertTrue(inventory.confirmed.isEmpty());
@@ -224,6 +227,7 @@ class CheckoutServiceTest {
 
         assertEquals(OrderStatus.FAILED, savedStatus(order));
         assertTrue(order.getFailureReason().contains("release pending"));
+        assertEquals(FailureCode.PAYMENT_REFUSED, order.getFailureCode());
     }
 
     @Test

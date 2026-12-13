@@ -5,7 +5,8 @@ import java.util.Objects;
 import java.util.Set;
 
 public record OrderResponse(long id, long customerId, String status, long totalInCentimes,
-                            String paymentReference, String failureReason, List<OrderLineResponse> lines) {
+                            String paymentReference, String failureReason, String failureCode,
+                            List<OrderLineResponse> lines) {
     private static final Set<String> STATUSES =
             Set.of("PENDING", "RESERVED", "CONFIRMED", "FAILED", "OUTCOME_UNKNOWN");
 

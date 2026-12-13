@@ -60,11 +60,12 @@ public record CheckoutOutcome(Kind kind, String title, String message, Long orde
     private static CheckoutOutcome failed(OrderResponse order) {
         long id = order.id();
         String reason = order.failureReason() == null ? "" : order.failureReason();
-        if (reason.startsWith("Not enough stock"))
+        String code = order.failureCode() == null ? "" : order.failureCode();
+        if (code.equals("OUT_OF_STOCK"))
             return new CheckoutOutcome(Kind.OUT_OF_STOCK, "Not enough stock",
                     "Order #" + id + " was not placed and you were not charged. "
                             + "Lower the quantities and try again.", id);
-        if (reason.startsWith("Payment refused"))
+        if (code.equals("PAYMENT_REFUSED"))
             return new CheckoutOutcome(Kind.PAYMENT_REFUSED, "Payment refused",
                     "Order #" + id + " was not paid and you were not charged. Your cart was kept.", id);
         return new CheckoutOutcome(Kind.FAILED, "Order #" + id + " failed",

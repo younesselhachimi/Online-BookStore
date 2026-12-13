@@ -12,6 +12,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.bookstore.order.model.FailureCode;
 import com.bookstore.order.model.Order;
 import com.bookstore.order.model.OrderLine;
 import com.bookstore.order.model.OrderStatus;
@@ -75,13 +76,14 @@ class PostgreSqlOrderRepositoryIT extends OrderTestDatabase {
     @Test
     void failureReasonSurvivesReload() {
         Order order = place(7);
-        order.markFailed("OUT_OF_STOCK");
+        order.markFailed(FailureCode.OUT_OF_STOCK, "OUT_OF_STOCK");
         repo.updateStatus(order);
 
         Order found = repo.findById(order.getId()).orElseThrow();
 
         assertEquals(OrderStatus.FAILED, found.getStatus());
         assertEquals("OUT_OF_STOCK", found.getFailureReason());
+        assertEquals(FailureCode.OUT_OF_STOCK, found.getFailureCode());
     }
 
     @Test

@@ -34,7 +34,7 @@ class CheckoutOutcomeTest {
 
     @Test
     void shortageIsExplained() {
-        CheckoutOutcome outcome = CheckoutOutcome.from(order("FAILED", null, "Not enough stock."));
+        CheckoutOutcome outcome = CheckoutOutcome.from(order("FAILED", null, "Not enough stock.", "OUT_OF_STOCK"));
 
         assertEquals(Kind.OUT_OF_STOCK, outcome.kind());
         assertFalse(outcome.confirmed());
@@ -44,7 +44,7 @@ class CheckoutOutcomeTest {
     @ParameterizedTest
     @ValueSource(strings = {"Payment refused.", "Payment refused. Stock release pending."})
     void refusedPaymentIsExplained(String reason) {
-        CheckoutOutcome outcome = CheckoutOutcome.from(order("FAILED", null, reason));
+        CheckoutOutcome outcome = CheckoutOutcome.from(order("FAILED", null, reason, "PAYMENT_REFUSED"));
 
         assertEquals(Kind.PAYMENT_REFUSED, outcome.kind());
         assertTrue(outcome.message().contains("not charged"));
@@ -109,8 +109,24 @@ class CheckoutOutcomeTest {
         assertFalse(outcome.message().contains("Connection reset"));
     }
 
+    @Test
+    void codeDecidesNotTheMessageText() {
+        CheckoutOutcome outcome = CheckoutOutcome.from(order("FAILED", null, "Stock épuisé.", "OUT_OF_STOCK"));
+
+        assertEquals(Kind.OUT_OF_STOCK, outcome.kind());
+    }
+
+    @Test
+    void reasonTextAloneIsNotTrusted() {
+        assertEquals(Kind.FAILED, CheckoutOutcome.from(order("FAILED", null, "Not enough stock.", null)).kind());
+    }
+
     private static OrderResponse order(String status, String reference, String reason) {
-        return new OrderResponse(5, 1, status, 2500, reference, reason,
+        return order(status, reference, reason, null);
+    }
+
+    private static OrderResponse order(String status, String reference, String reason, String code) {
+        return new OrderResponse(5, 1, status, 2500, reference, reason, code,
                 List.of(new OrderLineResponse(7, "Dune", 1250, 2)));
     }
 

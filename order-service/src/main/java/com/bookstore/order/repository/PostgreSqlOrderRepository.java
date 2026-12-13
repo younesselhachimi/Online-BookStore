@@ -12,6 +12,7 @@ import java.util.Optional;
 
 import javax.sql.DataSource;
 
+import com.bookstore.order.model.FailureCode;
 import com.bookstore.order.model.Order;
 import com.bookstore.order.model.OrderLine;
 import com.bookstore.order.model.OrderStatus;
@@ -19,15 +20,15 @@ import com.bookstore.order.model.OrderStatus;
 public class PostgreSqlOrderRepository implements OrderRepository {
     private static final String NEXT_ID = "SELECT nextval('order_id_seq')";
     private static final String INSERT_ORDER =
-            "INSERT INTO orders (id, customer_id, status, payment_reference, failure_reason) "
-          + "VALUES (?, ?, ?, ?, ?)";
+            "INSERT INTO orders (id, customer_id, status, payment_reference, failure_reason, failure_code) "
+          + "VALUES (?, ?, ?, ?, ?, ?)";
     private static final String INSERT_LINE =
             "INSERT INTO order_lines (order_id, book_id, title, unit_price_in_centimes, quantity, position) "
           + "VALUES (?, ?, ?, ?, ?, ?)";
     private static final String UPDATE_STATUS =
-            "UPDATE orders SET status = ?, payment_reference = ?, failure_reason = ? WHERE id = ?";
+            "UPDATE orders SET status = ?, payment_reference = ?, failure_reason = ?, failure_code = ? WHERE id = ?";
     private static final String SELECT_ORDERS =
-            "SELECT o.id, o.customer_id, o.status, o.payment_reference, o.failure_reason, "
+            "SELECT o.id, o.customer_id, o.status, o.payment_reference, o.failure_reason, o.failure_code, "
           + "l.book_id, l.title, l.unit_price_in_centimes, l.quantity "
           + "FROM orders o JOIN order_lines l ON l.order_id = o.id ";
     private static final String UNIQUE_VIOLATION = "23505";
@@ -76,7 +77,8 @@ public class PostgreSqlOrderRepository implements OrderRepository {
             ps.setString(1, order.getStatus().name());
             ps.setString(2, order.getPaymentReference());
             ps.setString(3, order.getFailureReason());
-            ps.setLong(4, order.getId());
+            ps.setString(4, codeName(order));
+            ps.setLong(5, order.getId());
 
             if (ps.executeUpdate() == 0)
                 throw new IllegalStateException("Order " + order.getId() + " does not exist.");
@@ -108,6 +110,7 @@ public class PostgreSqlOrderRepository implements OrderRepository {
             ps.setString(3, order.getStatus().name());
             ps.setString(4, order.getPaymentReference());
             ps.setString(5, order.getFailureReason());
+            ps.setString(6, codeName(order));
             ps.executeUpdate();
         }
     }
@@ -142,6 +145,14 @@ public class PostgreSqlOrderRepository implements OrderRepository {
         }
     }
 
+    private static String codeName(Order order) {
+        return order.getFailureCode() == null ? null : order.getFailureCode().name();
+    }
+
+    private static FailureCode failureCode(String value) {
+        return value == null ? null : FailureCode.valueOf(value);
+    }
+
     private List<Order> mapOrders(ResultSet rs) throws SQLException {
         Map<Long, OrderRows> rowsById = new LinkedHashMap<>();
         while (rs.next()) {
@@ -151,7 +162,8 @@ public class PostgreSqlOrderRepository implements OrderRepository {
                 rows = new OrderRows(rs.getLong("customer_id"),
                         OrderStatus.valueOf(rs.getString("status")),
                         rs.getString("payment_reference"),
-                        rs.getString("failure_reason"));
+                        rs.getString("failure_reason"),
+                        failureCode(rs.getString("failure_code")));
                 rowsById.put(id, rows);
             }
             rows.lines.add(new OrderLine(rs.getLong("book_id"), rs.getString("title"),
@@ -162,7 +174,7 @@ public class PostgreSqlOrderRepository implements OrderRepository {
         for (Map.Entry<Long, OrderRows> entry : rowsById.entrySet()) {
             OrderRows rows = entry.getValue();
             orders.add(Order.restore(entry.getKey(), rows.customerId, rows.lines,
-                    rows.status, rows.paymentReference, rows.failureReason));
+                    rows.status, rows.paymentReference, rows.failureReason, rows.failureCode));
         }
         return orders;
     }
@@ -172,13 +184,16 @@ public class PostgreSqlOrderRepository implements OrderRepository {
         private final OrderStatus status;
         private final String paymentReference;
         private final String failureReason;
+        private final FailureCode failureCode;
         private final List<OrderLine> lines = new ArrayList<>();
 
-        private OrderRows(long customerId, OrderStatus status, String paymentReference, String failureReason) {
+        private OrderRows(long customerId, OrderStatus status, String paymentReference, String failureReason,
+                          FailureCode failureCode) {
             this.customerId = customerId;
             this.status = status;
             this.paymentReference = paymentReference;
             this.failureReason = failureReason;
+            this.failureCode = failureCode;
         }
     }
 }

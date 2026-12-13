@@ -49,14 +49,14 @@ class OrderViewModelTest {
     @Test
     void listKeepsTheServerOrder() {
         List<OrderViewModel> rows = OrderViewModel.from(List.of(order("CONFIRMED", "PAY-5", null),
-                new OrderResponse(4, 1, "FAILED", 800, null, "Not enough stock.",
+                new OrderResponse(4, 1, "FAILED", 800, null, "Not enough stock.", "OUT_OF_STOCK",
                         List.of(new OrderLineResponse(9, "Emma", 800, 1)))));
 
         assertEquals(List.of(5L, 4L), rows.stream().map(OrderViewModel::id).toList());
     }
 
     private static OrderResponse order(String status, String reference, String reason) {
-        return new OrderResponse(5, 1, status, 3300, reference, reason, List.of(
+        return new OrderResponse(5, 1, status, 3300, reference, reason, null, List.of(
                 new OrderLineResponse(7, "Dune", 1250, 2),
                 new OrderLineResponse(9, "Emma", 800, 1)));
     }
