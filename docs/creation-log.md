@@ -745,25 +745,136 @@ Client adapters throw `ServiceUnavailableException` when a service cannot be rea
 
 The payment and inventory fakes are spies: they record how they were called, so tests can check that payment never happens after a stock refusal and is never repeated after a timeout.
 
+## Order: HTTP service and contracts (Adam/05)
+
+Adam/05 connects Order to the other services over HTTP, adds the simulated Payment endpoint, exposes carts and orders through an HTTP API, and starts Order as a service. The clients, Payment and the handlers were built test first.
+
+| Commit | Step | Result |
+| --- | --- | --- |
+| `8aa39b0` | Red: WireMock tests for the three HTTP clients, empty clients | 23 new tests fail, the other 73 pass |
+| `9ce1ad7` | Green: `JsonHttp` and the three clients | order-service 96 of 96 |
+| `3230f97` | Red: simulated Payment service and endpoint tests | 21 new tests fail, the other 96 pass |
+| `cec36d1` | Green: `SimulatedPaymentService`, `PaymentHandler`, `ErrorResponse` | 117 of 117 |
+| `a890e8e` | Red: Cart and Order handler tests, empty handlers | 39 new tests fail, the other 117 pass |
+| `0eb508e` | Green: shared handler base, Cart and Order handlers | 156 of 156 |
+| `ddd0f35` | `OrderApplication`, `OrderConfig`, health check, application integration test | 165 unit tests, 20 integration tests |
+| `0845c1e` | Shared Inventory contracts, consumer test and provider verification | Consumer 8 of 8, provider 7 of 7 |
+| `db10470` | More timeout margin in the client tests | Fixes a failure when the first request of a run was slow |
+
+### HTTP clients (tasks 52 and 55)
+
+Each client is an Adapter: it turns an HTTP answer into the type its interface expects. All three take an `HttpClient`, a base URL and a timeout through the constructor.
+
+| Class | Request | Result |
+| --- | --- | --- |
+| `HttpCatalogClient` | `GET /books/{id}` | 200 gives a `CatalogBook` built from `id`, `title` and `priceInCentimes`; 404 gives `Optional.empty()`. |
+| `HttpInventoryClient` | `POST /internal/reservations`, `PUT /internal/reservations/{id}/confirm` and `/release` | 200 gives `RESERVED`; the codes `OUT_OF_STOCK` and `STOCK_NOT_FOUND` give `OUT_OF_STOCK`; confirm and release need 200. |
+| `HttpPaymentClient` | `POST /internal/payments` | `APPROVED` with a reference or `REFUSED`. |
+| `JsonHttp` | Shared by the three clients | Builds requests with the timeout, writes and reads JSON, and turns timeouts, broken connections, unexpected statuses and unreadable answers into `ServiceUnavailableException`. |
+
+The request and response records are private inside each client, so the other services' JSON shapes do not spread through Order. Tests use WireMock as a fake server, including slow answers and broken connections.
+
+### Simulated Payment (task 53)
+
+| Class | Responsibility |
+| --- | --- |
+| `SimulatedPaymentService` | Approves amounts up to a limit with reference `PAY-{orderId}` and refuses larger amounts. The first answer for an order ID is stored in a `ConcurrentHashMap` with `computeIfAbsent`, so the same order always gets the same answer, even when two requests arrive together. |
+| `PaymentHandler` | `POST /internal/payments` with `{orderId, amountInCentimes}`. 200 with the result, 400 `INVALID_INPUT`, 404 for another path, 405 for another method. |
+| `ErrorResponse` | `{code, message, correlationId}`, the same error shape as Inventory. |
+
+Answers are kept in memory, which is enough for a simulation. The limit comes from configuration, so demos and tests can force a refusal.
+
+### Cart and Order API (task 54)
+
+| Request | Success | Errors |
+| --- | --- | --- |
+| `GET /cart` | 200 `{customerId, items}` | |
+| `POST /cart/items` `{bookId, quantity}` | 200 with the cart | 400, 404 `BOOK_NOT_FOUND`, 503 |
+| `PUT /cart/items/{bookId}` `{quantity}` | 200 with the cart | 400 |
+| `DELETE /cart/items/{bookId}` | 200 with the cart | |
+| `POST /orders` | 201 CONFIRMED or FAILED with `Location`, 202 OUTCOME_UNKNOWN | 409 `EMPTY_CART`, 409 `CHECKOUT_IN_PROGRESS`, 503 |
+| `GET /orders`, `GET /orders/{id}` | 200 | 404 `ORDER_NOT_FOUND`, also for another customer's order |
+| `GET /admin/orders` | 200 for an admin | 403 `FORBIDDEN` |
+
+Every route returns 401 `UNAUTHORIZED` when `X-User-Id` or `X-User-Role` is missing or invalid. The customer always comes from these Gateway headers, never from the JSON body. A FAILED order gets 201 because it was created and appears in the history; OUTCOME_UNKNOWN gets 202 because the result is not final.
+
+| Class | Responsibility |
+| --- | --- |
+| `JsonHandler` | Template Method: the final `handle()` runs `route()` and turns any exception into an `ErrorResponse`, so no handler can skip error handling. |
+| `JsonExchange` | Reads the JSON body, sends JSON, and keeps the correlation ID. |
+| `IdentityHeaders` | Builds an `AuthenticatedUser` from the Gateway headers or throws `UnauthorizedException`. |
+| `ApiError` | Maps each exception to one status and code in a single place. |
+| `CartHandler`, `OrderHandler` | Match the path, call `CartService`, `CheckoutService` or `OrderQueryService`, and send the response. |
+| `AddCartItemRequest`, `UpdateQuantityRequest` | Request records with `Long` and `Integer` fields, so a missing field is `null` and `validate()` rejects it. |
+| `CartResponse`, `OrderResponse` | Response records built with `from(...)`, so domain classes are never serialized directly. |
+
+### Starting Order
+
+| Class | Responsibility |
+| --- | --- |
+| `OrderConfig` | Reads `ORDER_PORT` (8084), `CATALOG_URL`, `INVENTORY_URL`, `PAYMENT_URL`, `PAYMENT_REFUSE_ABOVE_CENTIMES` and `REMOTE_TIMEOUT_MS`, with defaults and validation. Without `PAYMENT_URL`, Order calls its own Payment endpoint. |
+| `OrderApplication` | Composition root: creates the PostgreSQL repositories, HTTP clients, services and handlers, and registers `/cart`, `/orders`, `/admin/orders`, `/internal/payments`, `/health` and a JSON 404 for any other path. |
+| `HealthHandler` | `GET /health` gives 200 `UP` when the database answers, 503 `DOWN` otherwise. |
+| `NotFoundHandler` | JSON 404 for unknown routes. |
+
+The server uses a pool of 16 threads. With the default single thread, a checkout that calls the Payment endpoint on the same server would wait for itself forever.
+
+`OrderApplicationIT` starts the real application with PostgreSQL and WireMock for Catalog and Inventory. It checks the health endpoint, a full purchase, a refused payment that releases stock, Inventory being down (202), and an unknown route.
+
+### Inventory contracts (tasks 55 and 56)
+
+`contracts/inventory-api/mappings/` holds seven WireMock files. Each file has a request, the expected response, and a `metadata.given` block with the stock and reservations that must exist first.
+
+| Contract | Inventory answers | Order's client returns |
+| --- | --- | --- |
+| `reserve-held` | 200 `HELD` | `RESERVED` |
+| `reserve-out-of-stock` | 409 `OUT_OF_STOCK` | `OUT_OF_STOCK` |
+| `reserve-unknown-book` | 404 `STOCK_NOT_FOUND` | `OUT_OF_STOCK` |
+| `reserve-same-order-twice` | 409 `DUPLICATE_ID` | `ServiceUnavailableException`, so the order becomes OUTCOME_UNKNOWN |
+| `confirm-held` | 200 `CONFIRMED` | no exception |
+| `release-held` | 200 `RELEASED` | no exception |
+| `confirm-unknown-order` | 404 `RESERVATION_NOT_FOUND` | `ServiceUnavailableException` |
+
+| Test | Side | What it proves |
+| --- | --- | --- |
+| `InventoryConsumerContractTest` | Order | WireMock serves the files, and the real `HttpInventoryClient` understands each answer. Every file is loaded and no request misses a contract. |
+| `InventoryProviderContractIT` | Inventory | For each file, the database is emptied, the `given` state is created through Inventory's API, and the real Inventory with MySQL returns the expected status and fields. |
+
+If Inventory changes an answer, the provider test fails; if the client changes what it expects, the consumer test fails.
+
+### Adam/05 tests
+
+| Test class | Tests |
+| --- | --- |
+| `HttpCatalogClientTest`, `HttpInventoryClientTest`, `HttpPaymentClientTest` | 5, 12 and 6 |
+| `SimulatedPaymentServiceTest`, `PaymentHandlerTest` | 9 and 12, including `paymentClientUnderstandsTheSimulator`, which runs the real client against the real handler |
+| `CartHandlerTest`, `OrderHandlerTest` | 20 and 19, run against a real `HttpServer` through the `ApiServer` test helper |
+| `OrderConfigTest`, `InventoryConsumerContractTest` | 9 and 8 |
+| `OrderApplicationIT`, `InventoryProviderContractIT` | 5 and 7 |
+
+The handler tests reuse the service fakes, which were made public for that.
+
 ## Inventory and Order: design patterns and SOLID
 
 ### Design patterns and techniques
 
-- **Adapter.** `MySqlInventoryRepository`, `PostgreSqlCartRepository` and `PostgreSqlOrderRepository` translate repository operations into SQL and map rows back to domain objects.
+- **Adapter.** `MySqlInventoryRepository`, `PostgreSqlCartRepository` and `PostgreSqlOrderRepository` translate repository operations into SQL and map rows back to domain objects. `HttpCatalogClient`, `HttpInventoryClient` and `HttpPaymentClient` translate client interfaces into HTTP calls.
+- **Template Method.** `JsonHandler.handle()` fixes the steps of every Order request and leaves only `route()` to each handler.
 - **Data Transfer Objects.** The Inventory request and response records carry JSON at the HTTP boundary and keep it separate from the domain model.
 - **Controlled state transitions.** `Reservation` and `Order` change status only through methods that check the current status, so status is never assigned from outside.
 - **Immutable value objects.** `StockItem`, `StockRequest`, `CartItem` and `OrderLine` cannot change after construction.
-- **Composition root.** `InventoryApplication` is the only place that knows the storage is MySQL.
+- **Composition root.** `InventoryApplication` is the only place that knows the storage is MySQL. `OrderApplication` is the only place that creates Order's concrete repositories, clients and handlers.
 - **Fakes as test doubles.** Inventory and Order tests use small in-memory implementations of the interfaces instead of Mockito. The checkout fakes also act as spies that record their calls.
 - **Facade.** `CheckoutService` offers one `checkout()` operation that hides the sequence of Catalog, Inventory, Payment and repository calls.
 - **Idempotency key.** The order ID identifies every remote call, so a retry cannot reserve or charge twice.
-- **Test-driven development.** Checkout tests were written and seen failing before the code, recorded in separate Red and Green commits.
+- **Test-driven development.** Checkout, the HTTP clients, Payment and the handlers were written test first, recorded in separate Red and Green commits.
+- **Consumer-driven contracts.** One set of WireMock files describes what Order expects from Inventory. Order's client is tested against the files, and the real Inventory is verified against the same files.
 
 ### SOLID principles
 
 | Principle | How Inventory and Order use it |
 | --- | --- |
-| Single Responsibility | Models hold rules, services coordinate, repositories handle SQL, handlers translate HTTP. Reading orders (`OrderQueryService`) is separate from editing carts (`CartService`) and from checkout. |
+| Single Responsibility | Models hold rules, services coordinate, repositories handle SQL, handlers translate HTTP. Reading orders (`OrderQueryService`) is separate from editing carts (`CartService`) and from checkout. In the Order API, `IdentityHeaders` reads identity, `ApiError` maps errors and `JsonExchange` handles JSON. |
 | Open/Closed | A new storage backend means a new repository class; the services do not change. |
 | Liskov Substitution | The fakes and the SQL repositories honour the same contracts, for example newest-first history and `Optional.empty()` for a missing cart. |
 | Interface Segregation | `StockRepository` and `ReservationRepository` are separate. `CartRepository` and `OrderRepository` are separate. |
@@ -773,16 +884,18 @@ The payment and inventory fakes are spies: they record how they were called, so 
 
 | Area | Owner | State |
 | --- | --- | --- |
-| Inventory model, MySQL, HTTP API | Adam | Done, merged through pull request #1. 8 unit tests, 22 integration tests. |
+| Inventory model, MySQL, HTTP API | Adam | Done, merged through pull request #1. 8 unit tests, 29 integration tests including the provider contract check. |
 | Order cart and order models, repositories, `CartService`, `OrderQueryService`, PostgreSQL persistence | Adam | Done (Adam/03). |
 | Checkout: client interfaces, `CheckoutService`, uncertain failures | Adam | Done (Adam/04), test first. Order now has 73 unit tests and 15 integration tests. |
 | Catalog models, PostgreSQL, read and admin HTTP API, shared errors | Youness | Done. 86 unit tests, 110 integration tests. |
 | Docker images and Compose for Catalog and Inventory | Youness | Done. |
 | Gateway Catalog routing, Auth forwarding and admin authorization | Youness | Implemented and tested. |
-| Order HTTP API, HTTP clients for Catalog, Inventory and Payment, WireMock contracts | Adam | Next (Adam/05). |
+| Order HTTP API, HTTP clients for Catalog, Inventory and Payment, simulated Payment, Inventory contracts | Adam | Done (Adam/05). Order now has 173 unit tests and 20 integration tests. |
+| Gateway routes for `/cart`, `/orders` and `/admin/orders` | Youness | Next. `/internal/payments` stays private. |
+| JavaFX cart, checkout, order history, admin stock and orders | Adam | Next (Adam/06). |
 | Auth models, PBKDF2, registration/login, PostgreSQL, HTTP and refresh/logout | Youness | Implemented and tested: 64 unit cases and 32 integration cases. |
 | Gateway/Auth/Catalog E2E | Youness | Six real-service cases passing against isolated PostgreSQL containers. |
-| JavaFX client | Team | Not started. |
+| JavaFX login, catalogue, covers, admin books, authors and categories | Youness | Started. |
 ### Gateway: public Catalog routing and Facade role
 
 The API Gateway now forwards public Catalog requests through one entry point.
