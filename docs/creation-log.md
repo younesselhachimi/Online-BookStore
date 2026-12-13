@@ -945,6 +945,59 @@ Login ─┬─ customer → Catalogue + [Add to cart | My cart | My orders]
 
 JavaFX controls cannot be created in a plain unit test, so the screens themselves are not unit tested; their logic lives in the view models and `CheckoutOutcome`, which are. The screens have not yet been used against the running stack, because the Gateway does not route to Order and Inventory yet.
 
+## Order in Docker, purchase E2E test and CI
+
+This work runs Order with the rest of the stack in Docker Compose, proves the required purchase scenario through the Gateway, and adds continuous integration for Order, Inventory and the full stack.
+
+| Commit | Author | Step |
+| --- | --- | --- |
+| `126cf06` | Adam | Order packaging, Dockerfile, `order-db` and `order` in Compose |
+| `64917fd` | Youness | Gateway routes to Order and Inventory |
+| `5148187`, `fc7d428` | Youness | Order `.dockerignore`; Gateway connected to Order and Inventory in Compose |
+| `c6b128b` | Adam | Purchase E2E test |
+| `c7e260d` | Adam | Order, Inventory and E2E workflows |
+
+### Order in Docker and Compose
+
+| File | Change |
+| --- | --- |
+| `order-service/pom.xml` | The jar is named `order-service.jar` and the runtime libraries are copied to `target/dependency/`, like the other services. |
+| `order-service/Dockerfile` | Java 17 runtime, curl for the health check, port 8084, starts `OrderApplication`. |
+| `compose.yaml` | `order-db` (PostgreSQL 18, initialised with Order's `schema.sql`, its own volume) and `order` (reaches `catalog` and `inventory` by name, `/health` check). |
+| `.env.example` | `ORDER_DB_PASSWORD`, `ORDER_HTTP_PORT` and `PAYMENT_REFUSE_ABOVE_CENTIMES`. |
+
+Startup follows the health checks: each database first, then Catalog and Inventory, then Order, then the Gateway. `docker compose up --build --wait` brings all nine services to healthy.
+
+The Gateway routes `/cart`, `/cart/items`, `/cart/items/{id}`, `/orders` and `/orders/{id}` to Order for any signed-in user, `/admin/orders` to Order and `/admin/stock/{id}` to Inventory for administrators. `/internal/...` is not routed, so reservations and payments stay private.
+
+### Purchase E2E test
+
+`RegisterAndBuyBooksIT` runs against the running stack.
+
+| Step | What happens |
+| --- | --- |
+| Arrange | Two new books are created in Catalog and their stock is set to 5 and 3 in Inventory. |
+| Register and log in | A new customer registers and logs in through the Gateway. |
+| Cart | 2 copies of the first book and 1 of the second are added through the Gateway. |
+| Checkout | `POST /orders` answers 201 CONFIRMED, total 33.00 MAD, with a payment reference. |
+| Check | The order is in the history, the cart is empty, and stock went from 5 to 3 and from 3 to 2. |
+
+A second test checks that `/internal/payments` and `/internal/reservations` answer 404 through the Gateway.
+
+The books and stock are prepared directly on Catalog's and Inventory's own ports with administrator headers, because no API creates an administrator account; the customer's whole purchase goes through the Gateway. Every run uses a random suffix in emails, titles, author and category names, so the test can run again on the same databases without cleaning them. Without `E2E_GATEWAY_URL` the test is skipped, so the normal build stays green.
+
+The scenario passed twice in a row against the local stack, and it passes in CI.
+
+### CI workflows
+
+| Workflow | Runs when | What it does |
+| --- | --- | --- |
+| `order-ci.yml` | `order-service/`, `contracts/`, the root `pom.xml` or the workflow changes | Unit, contract and PostgreSQL integration tests, then the Order image is built and the test reports are uploaded. |
+| `inventory-ci.yml` | `inventory-service/`, `contracts/`, the root `pom.xml` or the workflow changes | Unit, provider contract and MySQL integration tests, then the Inventory image is built. |
+| `e2e.yml` | Every push to `main`, every pull request, or by hand | Packages the services, copies `.env.example` to `.env`, starts the stack with `docker compose up --build --wait`, runs `RegisterAndBuyBooksIT`, prints the service logs on failure, and always stops the stack. |
+
+Both service workflows include `contracts/`, so a change to a contract file tests the consumer (Order) and the provider (Inventory). On the commit that added them, Order CI, Inventory CI, E2E purchase and the full build were all green.
+
 ## Inventory and Order: design patterns and SOLID
 
 ### Design patterns and techniques
@@ -985,9 +1038,10 @@ JavaFX controls cannot be created in a plain unit test, so the screens themselve
 | Docker images and Compose for Catalog and Inventory | Youness | Done. |
 | Gateway Catalog routing, Auth forwarding and admin authorization | Youness | Implemented and tested. |
 | Order HTTP API, HTTP clients for Catalog, Inventory and Payment, simulated Payment, Inventory contracts | Adam | Done. Order now has 173 unit tests and 20 integration tests. |
-| Gateway routes for `/cart`, `/orders` and `/admin/orders` | Youness | Next. `/internal/payments` stays private. |
-| JavaFX cart, checkout, order history, admin stock and orders | Adam | Done. The client has 176 unit tests. Not yet used against the running stack. |
-| Order and Inventory in Docker Compose, purchase E2E test | Adam | Next. |
+| Gateway routes for cart, orders, admin orders and admin stock | Youness | Done. `/internal/...` stays private. |
+| JavaFX cart, checkout, order history, admin stock and orders | Adam | Done. Not yet tried by hand against the running stack. |
+| Order and Inventory in Docker Compose, purchase E2E test, Order/Inventory/E2E workflows | Adam | Done. Nine services healthy; the purchase scenario passes locally and in CI. |
+| Deployment with rollback, releases with client installers, UML diagrams, SOLID review | Team | Next. |
 | Auth models, PBKDF2, registration/login, PostgreSQL, HTTP and refresh/logout | Youness | Implemented and tested: 64 unit cases and 32 integration cases. |
 | Gateway/Auth/Catalog E2E | Youness | Six real-service cases passing against isolated PostgreSQL containers. |
 | JavaFX login, catalogue, covers, admin books, authors and categories, automatic token renewal | Youness | Done. |
