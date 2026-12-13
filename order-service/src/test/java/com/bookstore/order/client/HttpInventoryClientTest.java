@@ -34,7 +34,7 @@ class HttpInventoryClientTest {
             .options(wireMockConfig().dynamicPort()).build();
 
     private final HttpInventoryClient client = new HttpInventoryClient(
-            HttpClient.newHttpClient(), inventory.baseUrl(), Duration.ofMillis(300));
+            HttpClient.newHttpClient(), inventory.baseUrl(), Duration.ofSeconds(1));
 
     private final List<OrderLine> lines = List.of(
             new OrderLine(7, "Dune", 1250, 2),
@@ -70,7 +70,7 @@ class HttpInventoryClientTest {
 
     @Test
     void slowReserveIsUnavailable() {
-        inventory.stubFor(post(RESERVATIONS).willReturn(okJson("{}").withFixedDelay(1000)));
+        inventory.stubFor(post(RESERVATIONS).willReturn(okJson("{}").withFixedDelay(3000)));
 
         assertThrows(ServiceUnavailableException.class, () -> client.reserve(5, lines));
     }

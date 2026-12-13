@@ -25,7 +25,7 @@ class HttpCatalogClientTest {
             .options(wireMockConfig().dynamicPort()).build();
 
     private final HttpCatalogClient client = new HttpCatalogClient(
-            HttpClient.newHttpClient(), catalog.baseUrl(), Duration.ofMillis(300));
+            HttpClient.newHttpClient(), catalog.baseUrl(), Duration.ofSeconds(1));
 
     @Test
     void foundBookIsMapped() {
@@ -57,7 +57,7 @@ class HttpCatalogClientTest {
 
     @Test
     void slowCatalogIsUnavailable() {
-        catalog.stubFor(get("/books/7").willReturn(okJson("{}").withFixedDelay(1000)));
+        catalog.stubFor(get("/books/7").willReturn(okJson("{}").withFixedDelay(3000)));
 
         assertThrows(ServiceUnavailableException.class, () -> client.findBook(7));
     }

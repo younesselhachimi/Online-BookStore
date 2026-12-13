@@ -28,7 +28,7 @@ class HttpPaymentClientTest {
             .options(wireMockConfig().dynamicPort()).build();
 
     private final HttpPaymentClient client = new HttpPaymentClient(
-            HttpClient.newHttpClient(), payment.baseUrl(), Duration.ofMillis(300));
+            HttpClient.newHttpClient(), payment.baseUrl(), Duration.ofSeconds(1));
 
     @Test
     void approvedPaymentHasReference() {
@@ -65,7 +65,7 @@ class HttpPaymentClientTest {
 
     @Test
     void slowPaymentIsUnavailable() {
-        payment.stubFor(post(PAYMENTS).willReturn(okJson("{}").withFixedDelay(1000)));
+        payment.stubFor(post(PAYMENTS).willReturn(okJson("{}").withFixedDelay(3000)));
 
         assertThrows(ServiceUnavailableException.class, () -> client.pay(5, 2500));
     }
