@@ -1,2 +1,2 @@
-/** Automated tests belong here. No tests implemented yet. */
+/** Auth unit tests and PostgreSQL repository/HTTP integration tests. */
 package com.bookstore.auth;

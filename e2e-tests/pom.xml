@@ -8,4 +8,46 @@
     <relativePath>../pom.xml</relativePath>
   </parent>
   <artifactId>e2e-tests</artifactId>
+  <dependencies>
+    <dependency>
+      <groupId>com.bookstore</groupId><artifactId>api-gateway</artifactId><version>${project.version}</version><scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.bookstore</groupId><artifactId>auth-service</artifactId><version>${project.version}</version><scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.bookstore</groupId><artifactId>catalog-service</artifactId><version>${project.version}</version><scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.12.0</version><scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><version>1.21.4</version><scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId><artifactId>junit-jupiter</artifactId><version>1.21.4</version><scope>test</scope>
+    </dependency>
+  </dependencies>
+  <build>
+    <testResources>
+      <testResource><directory>src/test/resources</directory></testResource>
+      <testResource>
+        <directory>../auth-service/src/main/resources</directory>
+        <includes><include>db/schema.sql</include></includes><targetPath>auth-db</targetPath>
+      </testResource>
+      <testResource>
+        <directory>../catalog-service/src/main/resources</directory>
+        <includes><include>db/schema.sql</include></includes><targetPath>catalog-db</targetPath>
+      </testResource>
+    </testResources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.5.2</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId><version>3.5.2</version>
+        <executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

@@ -1,6 +1,6 @@
 # Bookstore creation log
 
-Catalog sections come first, then Inventory and Order.
+Catalog sections come first, followed by Inventory, Order, Gateway and Auth.
 
 ## Author creation
 
@@ -778,9 +778,11 @@ The payment and inventory fakes are spies: they record how they were called, so 
 | Checkout: client interfaces, `CheckoutService`, uncertain failures | Adam | Done (Adam/04), test first. Order now has 73 unit tests and 15 integration tests. |
 | Catalog models, PostgreSQL, read and admin HTTP API, shared errors | Youness | Done. 86 unit tests, 110 integration tests. |
 | Docker images and Compose for Catalog and Inventory | Youness | Done. |
-| Gateway public Catalog routing | Youness | Started. |
+| Gateway Catalog routing, Auth forwarding and admin authorization | Youness | Implemented and tested. |
 | Order HTTP API, HTTP clients for Catalog, Inventory and Payment, WireMock contracts | Adam | Next (Adam/05). |
-| Auth, JavaFX client, E2E | Team | Not started. |
+| Auth models, PBKDF2, registration/login, PostgreSQL, HTTP and refresh/logout | Youness | Implemented and tested: 64 unit cases and 32 integration cases. |
+| Gateway/Auth/Catalog E2E | Youness | Six real-service cases passing against isolated PostgreSQL containers. |
+| JavaFX client | Team | Not started. |
 ### Gateway: public Catalog routing and Facade role
 
 The API Gateway now forwards public Catalog requests through one entry point.
@@ -925,3 +927,320 @@ Parameterized methods run with several inputs, giving 17 test cases without
 17 separate test methods. These are HTTP component/integration tests; their
 `*Test` filename makes Surefire run them during `mvn test`. Docker and a database
 are not required for these checks.
+
+### Auth foundation: files and methods
+
+These foundation files represent users, define storage contracts and verify
+passwords. Registration, login and token services are described in the following
+section. Database implementations and HTTP endpoints remain the next steps.
+
+```text
+Future registration -> PasswordHasher -> PasswordHash -> UserRepository
+Future login -> Read User -> Verify password -> Create session
+```
+
+#### 1. Role.java
+
+Defines `CUSTOMER` and `ADMIN`. It has no custom methods. These values describe
+account roles; they do not perform permission checks themselves.
+
+#### 2. PasswordHash.java
+
+Stores the algorithm, iteration count, key length, salt and derived hash needed
+to verify a password later. Salt and hash bytes are represented as Base64 text.
+The original password is not stored in this object.
+
+| Constructor or method | Big idea |
+|---|---|
+| `PasswordHash(...)` | Rejects unsupported algorithms, invalid parameters, malformed Base64 and inconsistent salt/hash lengths. |
+| `toString()` | Returns `PasswordHash[REDACTED]` so printing the object does not reveal its stored values. |
+
+#### 3. User.java
+
+Represents a saved account with an ID, email, password-hash information and role.
+
+| Constructor or method | Big idea |
+|---|---|
+| `User(...)` | Requires a positive ID, password-hash information and role. Normalizes the email. |
+| `normalizeEmail(email)` | Rejects missing/blank email and NUL characters, removes surrounding whitespace and converts to lowercase consistently. |
+
+For example, `  CUSTOMER@Example.com  ` becomes `customer@example.com`.
+Complete email-format checks belong to the future registration rules.
+
+#### 4. Session.java
+
+Represents stored session information: token hash, user ID and expiration time.
+
+| Constructor or method | Big idea |
+|---|---|
+| `Session(...)` | Requires a nonblank token hash, positive user ID and expiration time. |
+| `isExpired(now)` | Returns whether the session has reached or passed its expiration time. |
+
+The method receives the current time rather than reading it internally. A
+session expiring at 12:00:00 is valid at 11:59:59 and expired at 12:00:00 or later.
+Tests can check these boundaries without waiting.
+
+#### 5. SessionResult.java
+
+Represents the future successful login result: raw token, user ID and role.
+
+| Constructor or method | Big idea |
+|---|---|
+| `SessionResult(...)` | Requires a nonblank token, positive user ID and role. |
+| `toString()` | Hides the raw token when the result is printed. |
+
+`Session` stores the token hash and expiration. `SessionResult` carries the raw
+token to the authenticated client. Neither model generates tokens.
+
+#### 6. EmailAlreadyUsedException.java
+
+Represents the specific failure that an email already has an account.
+
+| Constructor | Big idea |
+|---|---|
+| `EmailAlreadyUsedException()` | Creates an exception with the message `Email already registered`. |
+
+The future repository and registration service will use it to distinguish
+duplicate emails from other failures.
+
+#### 7. UserRepository.java
+
+Defines user persistence operations without choosing a storage implementation.
+
+| Method | Big idea |
+|---|---|
+| `findByEmail(normalizedEmail)` | Finds a user by normalized email; returns `null` when absent. |
+| `findById(id)` | Finds a user by ID; returns `null` when absent. |
+| `add(normalizedEmail, passwordHash, role)` | Saves a new user, generates its ID and returns the saved user. Duplicate emails must be rejected. |
+
+This interface describes a contract; it does not execute SQL or save records.
+Future PostgreSQL and in-memory implementations can implement the same contract.
+
+#### 8. TokenRepository.java
+
+Defines session persistence operations.
+
+| Method | Big idea |
+|---|---|
+| `save(session)` | Stores a session without overwriting an existing token hash. |
+| `findByTokenHash(tokenHash)` | Finds its session; returns `null` when unknown. |
+
+The future token service will hash a supplied token before looking it up. This
+interface does not generate tokens or check expiration.
+
+#### 9. PasswordHasher.java
+
+Defines the password-hashing contract independently of PBKDF2 implementation
+details. The future AuthService can receive this interface through its
+constructor, supporting dependency injection and DIP.
+
+| Method | Big idea |
+|---|---|
+| `hash(password)` | Creates password-hash information for storage. |
+| `verify(password, stored)` | Checks an entered password against stored information. |
+
+#### 10. Pbkdf2PasswordHasher.java
+
+Implements PasswordHasher using Java's PBKDF2 cryptographic implementation.
+New hashes use `PBKDF2WithHmacSHA256`, 600,000 iterations, a fresh 16-byte random
+salt and a 256-bit derived output.
+
+| Method | Big idea |
+|---|---|
+| `hash(password)` | Validates input, creates a random salt, derives the hash and returns its parameters and Base64 values. |
+| `verify(password, stored)` | Uses the stored salt and parameters to derive another hash, then compares the results. |
+| `derive(password, salt, algorithm, iterations, keyLength)` | Calls SecretKeyFactory to perform PBKDF2 and clears PBEKeySpec's internal password copy afterward. |
+| `requirePassword(password)` | Rejects null or empty password arrays. |
+
+An incorrect password returns false for valid stored information. Missing inputs
+are rejected with an exception. Password characters and surrounding spaces are
+preserved. Verification reuses the stored salt; it does not generate a new one.
+
+#### 11. AuthModelTest.java
+
+Checks model rules without a database.
+
+| Test method | What it verifies |
+|---|---|
+| `normalizesEmailAndRedactsSensitiveValuesInToString()` | Email normalization and hiding sensitive values when objects are printed. |
+| `rejectsMissingEmail(email)` | Null, empty and blank emails are rejected. |
+| `rejectsInvalidUserIds(id)` | User-related objects reject zero and negative user IDs. |
+| `checksExpiryBeforeAtAndAfterTheBoundary()` | Expiration works immediately before, at and after the deadline. |
+| `rejectsMalformedStoredHashes(value)` | Invalid Base64 or incorrect derived-hash length is rejected. |
+| `rejectsInvalidHashParameters(...)` | Unsupported algorithms and invalid iteration/key-length values are rejected. |
+
+Parameterized methods produce 14 test cases from these six methods.
+
+#### 12. Pbkdf2PasswordHasherTest.java
+
+Checks password-hashing behavior.
+
+| Test method | What it verifies |
+|---|---|
+| `verifiesPasswordsWithoutTrimmingOrChangingCharacters()` | Correct passwords match; removing spaces or entering another password fails. |
+| `usesDifferentSaltsForTheSamePassword()` | Two new hashes use different salts, and both verify correctly. |
+| `verifiesUsingStoredParameters()` | Verification reads stored parameters instead of assuming current defaults. |
+| `rejectsMissingInputs()` | Missing passwords, empty passwords and missing stored information are rejected. |
+
+The low iteration count in the fixed test vector is only for verification tests.
+New hashes created by `hash()` use 600,000 iterations. These four tests and the
+14 model cases give 18 passing Auth tests.
+
+#### 13. auth-service/pom.xml
+
+| Part | Big idea |
+|---|---|
+| Parent | Inherits the project's Java and Maven configuration. |
+| JUnit dependency | Provides test annotations and assertions. |
+| Surefire plugin | Executes tests during `mvn test`. |
+
+The cryptographic APIs are provided by the JDK. No external cryptography library
+was added. Run `mvn -pl auth-service -am test` from the repository root.
+
+The four updated package-info.java files only describe their packages. Model
+records automatically provide accessors such as `user.email()` and
+`stored.salt()`, plus equality methods. Redacted toString methods affect printing
+only; future HTTP responses must use appropriate DTOs to avoid exposing stored
+password data.
+
+### Auth registration, login and token validation: files and methods
+
+These files separate account registration/login, token management and testing.
+They implement Java service operations; PostgreSQL repositories and HTTP
+endpoints are not implemented yet.
+
+```text
+Registration -> AuthService -> PasswordHasher -> UserRepository
+Login -> AuthService -> PasswordHasher -> TokenService -> TokenRepository
+Token validation -> TokenService -> Stored session -> Current user
+```
+
+#### 1. AuthenticatedUser.java
+
+Represents the identity obtained from a valid token: verified user ID and current
+role. It contains no password or raw token. Gateway will later use this identity
+to decide whether a protected request is allowed.
+
+| Constructor or method | What it does |
+|---|---|
+| `AuthenticatedUser(userId, role)` | Rejects a nonpositive user ID or missing role. |
+| `userId()` | Generated record accessor returning the verified user ID. |
+| `role()` | Generated record accessor returning the verified role. |
+
+#### 2. AuthenticationException.java
+
+Represents failed authentication.
+
+| Constructor | What it does |
+|---|---|
+| `AuthenticationException(message)` | Creates an exception carrying a public authentication-error message. |
+
+The messages are `Invalid email or password` for refused login and
+`Invalid or expired token` for failed token validation. The future HTTP handler
+will map this exception to `401 UNAUTHENTICATED`.
+
+#### 3. AuthService.java
+
+Coordinates customer registration and login. Its constructor receives
+UserRepository for accounts, PasswordHasher for passwords and TokenService for
+login tokens.
+
+| Constructor or method | What it does |
+|---|---|
+| Constructor | Stores the injected dependencies and rejects missing ones. |
+| `register(email, password)` | Validates input, normalizes email, checks duplicates, hashes the password, assigns CUSTOMER, saves the account and returns it with its generated ID. |
+| `login(email, password)` | Finds the account, verifies the password, creates a saved token session and returns the raw token, user ID and role. |
+| `validatedEmail(email)` | Uses the existing email normalization and checks a basic email format. |
+| `requireRegistrationPassword(password)` | Requires 15 to 128 Unicode characters and rejects an entirely blank password without trimming or changing its characters. |
+
+```text
+Registration: Validate -> Check duplicate -> Hash -> Save CUSTOMER
+Login: Find user -> Verify password -> Save session -> Return login result
+```
+
+Registration has no role parameter, so callers cannot select ADMIN. Login uses
+the same public message for an unknown email and an incorrect password. Storage
+failures propagate instead of being presented as incorrect credentials.
+The new registration minimum is not reapplied to existing passwords at login;
+login still rejects missing/empty passwords and input above the maximum length.
+
+#### 4. TokenService.java
+
+Creates expiring opaque tokens and resolves valid tokens into verified users.
+It receives user/session repositories, a Clock and a positive Duration lifetime.
+
+| Constructor or method | What it does |
+|---|---|
+| Constructor | Stores dependencies and rejects a zero or negative token lifetime. |
+| `issueToken(userId)` | Confirms the user exists, generates 32 random bytes, encodes the raw token, stores its hash and expiration, then returns the raw token. |
+| `validateToken(rawToken)` | Checks the 43-character Base64URL format, finds the session by token hash, rejects expiration, finds the associated user and returns verified identity. |
+| `hashToken(rawToken)` | Calculates SHA-256 and encodes the result for repository lookup and storage. |
+| `invalidToken()` | Creates the standard AuthenticationException used for invalid-token cases. |
+
+The client receives the raw token. The repository stores only its hash, user ID
+and expiration. Validation hashes the supplied token again to find its session.
+It reads the current role from the user repository rather than trusting client
+input. If session storage fails, issueToken throws before returning the token.
+Passwords continue to use PBKDF2; the SHA-256 operation here is for random tokens.
+
+#### 5. AuthTestRepositories.java
+
+Replaces PostgreSQL with small collections for service tests. These classes are
+test-only implementations, not production storage.
+
+| Class | Storage |
+|---|---|
+| `Users` | `Map<Long, User>` |
+| `Tokens` | `Map<String, Session>` |
+
+| Class and method | What it does |
+|---|---|
+| `Users.findByEmail(email)` | Searches stored users for the matching email. |
+| `Users.findById(id)` | Reads the user from the map using its ID. |
+| `Users.add(email, hash, role)` | Normalizes email, rejects duplicates, generates an ID and stores the user. |
+| `Tokens.save(session)` | Stores a session under its token hash and rejects an existing hash. |
+| `Tokens.findByTokenHash(hash)` | Looks up the stored session. |
+
+The rejectInsert flag simulates duplicate-email rejection during insertion.
+The failSave flag simulates session-storage failure. HASH is a known password
+hash for existing test accounts; its low iteration count is only test data.
+Actual registration uses the production PBKDF2 defaults.
+
+#### 6. AuthServiceTest.java
+
+Checks registration and login independently of PostgreSQL and HTTP.
+
+| Test method | What it proves |
+|---|---|
+| `registersANormalizedCustomerWithARealPasswordHash()` | Registration generates an ID, normalizes email, stores a verifiable hash and assigns CUSTOMER. |
+| `rejectsInvalidEmailWithoutSaving(email)` | Invalid email input creates no account. |
+| `rejectsInvalidPasswordWithoutSaving(password)` | Missing, short or blank passwords create no account. |
+| `acceptsPasswordLengthBoundaries(length)` | Exactly 15 and 128 characters are accepted. |
+| `rejectsTooLongPasswordsAndDuplicateEmailsWithoutChangingUsers()` | Excessive length and duplicate normalized emails are rejected without changing existing accounts. |
+| `propagatesDuplicateRejectionDuringInsertion()` | Duplicate rejection from repository insertion reaches the caller. |
+| `logsInWithNormalizedEmailAndReturnsTheStoredRole(role)` | Login normalizes email and returns the stored customer/admin identity with a usable token. |
+| `rejectsInvalidCredentialsWithoutIssuingTokens(email, password)` | Invalid credentials produce the generic authentication error and no session. |
+| `doesNotReturnALoginTokenWhenSessionStorageFails()` | Failed session storage prevents successful login. |
+
+Parameterized inputs produce 24 test cases. The admin-login case seeds an admin
+directly into the test repository; it does not use public registration.
+
+#### 7. TokenServiceTest.java
+
+Checks token generation, storage, expiration and identity resolution.
+
+| Method | What it does or proves |
+|---|---|
+| `serviceAt(now)` | Creates a token service with a fixed clock for deterministic checks. |
+| `issuesDifferentRandomTokensAndStoresOnlyTheirHashes()` | Tokens differ, contain 32 decoded bytes and are stored by SHA-256 hash with the expected expiry. |
+| `checksExpirationBeforeAtAndAfterTheDeadline(seconds)` | A token works before expiration and fails at or after expiration. |
+| `rejectsMissingMalformedAndUnknownTokens(raw)` | Missing, invalid-format and unknown tokens fail authentication. |
+| `rejectsTokensWhoseUserWasDeleted()` | A stored session cannot authenticate a user who no longer exists. |
+| `returnsTheUsersCurrentRole()` | Validation retrieves the role currently stored on the user. |
+| `refusesToIssueTokensForUnknownUsers()` | Unknown users cannot receive a token, and no session is stored. |
+| `rejectsNonpositiveLifetimes(seconds)` | Invalid lifetime configuration is rejected. |
+
+These produce 14 test cases without sleeping. Together with the 18 foundation
+tests and 24 registration/login cases, Auth now has 56 test cases. Run
+`mvn -pl auth-service -am test` from the repository root; no Docker or database
+is required for these tests.

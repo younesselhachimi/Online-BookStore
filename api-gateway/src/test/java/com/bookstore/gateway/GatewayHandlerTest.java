@@ -90,7 +90,7 @@ class GatewayHandlerTest {
             "GET, /bookshelf, 404, ROUTE_NOT_FOUND",
             "GET, /books/1/extra, 404, ROUTE_NOT_FOUND",
             "GET, /internal/auth/validate, 404, ROUTE_NOT_FOUND",
-            "GET, /admin/books, 404, ROUTE_NOT_FOUND",
+            "GET, /admin/unknown, 404, ROUTE_NOT_FOUND",
             "POST, /books, 405, METHOD_NOT_ALLOWED"
     })
     void rejectsUnsupportedRequests(String method, String path, int status, String code)
