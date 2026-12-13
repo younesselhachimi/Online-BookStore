@@ -37,6 +37,20 @@ public final class CustomerMenuController {
         return view;
     }
 
+    /** Adds the selected book (used by the catalogue cards); ignored while a request runs. */
+    public void addSelectedToCart() {
+        view.getAddToCart().fire();
+    }
+
+    public void setOnSignOut(Runnable signOut) {
+        view.getSignOut().setOnAction(event -> leave(signOut));
+    }
+
+    public void setOnBrowse(Runnable browse) {
+        view.getBrowse().disableProperty().bind(runner.busyProperty());
+        view.getBrowse().setOnAction(event -> leave(browse));
+    }
+
     private void addSelectedBook() {
         BookResponse book = selectedBook.getValue();
         if (book == null)

@@ -49,25 +49,24 @@ public final class CheckoutController {
         if (started) {
             submitted.set(true);
             view.getOutcomeTitle().setText("Placing your order…");
-            view.getOutcomeTitle().setStyle("-fx-font-weight: bold; -fx-font-size: 15px;");
             view.getOutcomeMessage().setText("Please wait. Do not close the window.");
+            view.showOutcome("pending", false);
         }
     }
 
     private void show(CheckoutOutcome outcome) {
         if (outcome.confirmed())
             cart.clear();
-        view.getOutcomeTitle().setText(outcome.title());
-        view.getOutcomeTitle().setStyle("-fx-font-weight: bold; -fx-font-size: 15px; -fx-text-fill: "
-                + colour(outcome.kind()) + ";");
+        view.getOutcomeTitle().setText((outcome.confirmed() ? "✓  " : "") + outcome.title());
         view.getOutcomeMessage().setText(outcome.message());
+        view.showOutcome(style(outcome.kind()), outcome.confirmed());
     }
 
-    private static String colour(CheckoutOutcome.Kind kind) {
+    private static String style(CheckoutOutcome.Kind kind) {
         return switch (kind) {
-            case CONFIRMED -> "#1b7a3a";
-            case UNRESOLVED, IN_PROGRESS, UNAVAILABLE -> "#a05a00";
-            default -> "#b00020";
+            case CONFIRMED -> "confirmed";
+            case UNRESOLVED, IN_PROGRESS, UNAVAILABLE -> "warning";
+            default -> "failed";
         };
     }
 }

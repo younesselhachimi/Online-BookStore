@@ -21,8 +21,11 @@ public final class CheckoutView extends VBox {
     private final Button backToCart = new Button("Back to cart");
     private final Button history = new Button("My orders");
 
+    private final VBox orderForm;
+    private final VBox outcomePanel;
+
     public CheckoutView() {
-        super(12);
+        super(14);
         summary.getColumns().setAll(List.of(
                 Columns.text("Title", CartLine::title),
                 Columns.text("Quantity", line -> Integer.toString(line.quantity())),
@@ -32,13 +35,39 @@ public final class CheckoutView extends VBox {
         VBox.setVgrow(summary, Priority.ALWAYS);
         Label note = new Label("The bookstore confirms prices and stock when you place the order.");
         note.setWrapText(true);
-        total.setStyle("-fx-font-weight: bold; -fx-font-size: 14px;");
-        outcomeTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 15px;");
-        outcomeMessage.setWrapText(true);
+        note.getStyleClass().add("muted");
+        total.getStyleClass().add("checkout-total");
         placeOrder.setDefaultButton(true);
-        getChildren().addAll(Headings.title("Checkout"), summary, total, note, placeOrder,
-                outcomeTitle, outcomeMessage, new HBox(8, backToCart, history));
+        placeOrder.getStyleClass().add("big-button");
+
+        orderForm = new VBox(12, summary, total, note, placeOrder);
+        VBox.setVgrow(orderForm, Priority.ALWAYS);
+
+        // Result of the order: hidden until the order is placed.
+        outcomeTitle.getStyleClass().add("outcome-title");
+        outcomeTitle.setWrapText(true);
+        outcomeMessage.getStyleClass().add("outcome-message");
+        outcomeMessage.setWrapText(true);
+        outcomePanel = new VBox(10, outcomeTitle, outcomeMessage, new HBox(8, history, backToCart));
+        outcomePanel.getStyleClass().add("outcome-panel");
+        outcomePanel.setVisible(false);
+        outcomePanel.setManaged(false);
+
+        getChildren().addAll(Headings.title("Checkout"), outcomePanel, orderForm);
         setPadding(new Insets(24));
+    }
+
+    /**
+     * Shows the order result. kind is a style suffix (confirmed, failed, unresolved, in-progress…);
+     * a confirmed order replaces the order form, which then has nothing left to submit.
+     */
+    public void showOutcome(String kind, boolean hideOrderForm) {
+        outcomePanel.getStyleClass().removeIf(style -> style.startsWith("outcome-panel-"));
+        outcomePanel.getStyleClass().add("outcome-panel-" + kind);
+        outcomePanel.setVisible(true);
+        outcomePanel.setManaged(true);
+        orderForm.setVisible(!hideOrderForm);
+        orderForm.setManaged(!hideOrderForm);
     }
 
     public TableView<CartLine> getSummary() { return summary; }

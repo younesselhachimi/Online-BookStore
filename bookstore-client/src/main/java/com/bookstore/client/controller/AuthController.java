@@ -35,8 +35,9 @@ public final class AuthController {
         emailLabel.setLabelFor(email);
         Label passwordLabel = new Label("Password");
         passwordLabel.setLabelFor(password);
-        Label hint = new Label("New accounts require a password of 15–128 characters.");
+        Label hint = new Label("New here? Register with a password of 15–128 characters.");
         hint.setWrapText(true);
+        hint.getStyleClass().add("muted");
         status.setWrapText(true);
         signIn.setDefaultButton(true);
         signIn.setOnAction(event -> onLogin());
