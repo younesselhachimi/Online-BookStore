@@ -3,6 +3,7 @@ package com.bookstore.catalog;
 import com.bookstore.catalog.api.CatalogHandler;
 import com.bookstore.catalog.api.CatalogErrors;
 import com.bookstore.catalog.api.AdminBookHandler;
+import com.bookstore.catalog.api.AdminLookupHandler;
 import com.bookstore.catalog.api.CatalogLookupHandler;
 import com.bookstore.catalog.config.DatabaseConnection;
 import com.bookstore.catalog.repository.CatalogRepositoryFactory;
@@ -39,13 +40,17 @@ public class CatalogApplication {
                 authorRepository, categoryRepository);
         Gson gson = new GsonBuilder().serializeNulls().setStrictness(Strictness.STRICT).create();
         CatalogHandler handler = new CatalogHandler(books, database, gson);
-        CatalogLookupHandler lookupHandler = new CatalogLookupHandler(
-                new AuthorService(authorRepository), new CategoryService(categoryRepository), gson);
+        AuthorService authors = new AuthorService(authorRepository);
+        CategoryService categories = new CategoryService(categoryRepository);
+        CatalogLookupHandler lookupHandler = new CatalogLookupHandler(authors, categories, gson);
+        AdminLookupHandler adminLookups = new AdminLookupHandler(authors, categories, gson);
 
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
         server.createContext("/health", handler);
         server.createContext("/books", handler);
         server.createContext("/admin/books", new AdminBookHandler(books, gson));
+        server.createContext("/admin/authors", adminLookups);
+        server.createContext("/admin/categories", adminLookups);
         server.createContext("/authors", lookupHandler);
         server.createContext("/categories", lookupHandler);
         server.createContext("/", exchange -> {
