@@ -1,0 +1,137 @@
+name: Deploy
+
+# Deploys a commit of main to the demo machine only after BOTH the project
+# verification (BookStore CI/CD, which also publishes the images) and the
+# purchase E2E succeeded for that exact commit. Either workflow finishing can
+# trigger this one; the check below waits for the other.
+
+on:
+  workflow_run:
+    workflows: ["BookStore CI/CD", "E2E purchase"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit SHA of main to deploy (verified and published)
+        required: true
+
+permissions:
+  contents: read
+  actions: read          # read the other workflows' results
+  packages: read         # check that the images exist
+
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false   # never interrupt a running deployment
+
+jobs:
+  deploy:
+    name: Deploy to the demo machine
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+
+    env:
+      REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+
+    steps:
+      - name: Choose the commit
+        id: sha
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          sha="${INPUT_SHA:-$RUN_SHA}"
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Expected a full 40-character commit SHA, got '$sha'."
+            exit 1
+          fi
+          echo "value=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the commit is the head of main
+        env:
+          SHA: ${{ steps.sha.outputs.value }}
+        run: |
+          main="$(git ls-remote "$REPO_URL" refs/heads/main | cut -f1)"
+          if [ "$main" != "$SHA" ]; then
+            echo "::notice::$SHA is no longer the head of main ($main). Not deploying an older commit."
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Check verification and E2E for this exact commit
+        if: env.SKIP != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.sha.outputs.value }}
+          REPO: ${{ github.repository }}
+        run: |
+          result() {   # conclusion of the latest push run of workflow $1 for this commit
+            gh run list --repo "$REPO" --workflow "$1" --commit "$SHA" --event push \
+              --limit 1 --json conclusion --jq '.[0].conclusion // empty'
+          }
+          ci="$(result bookstore-ci.yml)"
+          e2e="$(result e2e.yml)"
+          echo "BookStore CI/CD: ${ci:-not finished}   E2E purchase: ${e2e:-not finished}"
+          if [ "$ci" != success ] || [ "$e2e" != success ]; then
+            echo "::notice::Both workflows must succeed for $SHA. The other one triggers deployment when it finishes."
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Check that all five images were published
+        if: env.SKIP != 'true'
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+          SHA: ${{ steps.sha.outputs.value }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
+          owner="${OWNER,,}"
+          for service in auth-service catalog-service inventory-service order-service api-gateway; do
+            docker manifest inspect "ghcr.io/${owner}/bookstore-${service}:${SHA}" > /dev/null \
+              || { echo "::error::Missing image bookstore-${service}:${SHA}"; exit 1; }
+          done
+          docker logout ghcr.io
+
+      - name: Check out the deployment script of this commit
+        if: env.SKIP != 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.sha.outputs.value }}
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - name: Recheck the head of main just before deploying
+        if: env.SKIP != 'true'
+        env:
+          SHA: ${{ steps.sha.outputs.value }}
+        run: |
+          main="$(git ls-remote "$REPO_URL" refs/heads/main | cut -f1)"
+          if [ "$main" != "$SHA" ]; then
+            echo "::notice::main advanced to $main while this run was checking. Skipping $SHA."
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Deploy over SSH
+        if: env.SKIP != 'true'
+        env:
+          SHA: ${{ steps.sha.outputs.value }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The script comes from the verified commit and runs from stdin, so it
+          # never depends on files that change on the demo machine.
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            "DEPLOY_ROOT='${DEPLOY_PATH:-/opt/bookstore}' bash -s -- deploy '$SHA'" \
+            < scripts/deploy.sh
