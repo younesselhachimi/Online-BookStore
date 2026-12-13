@@ -6,6 +6,7 @@ import javafx.scene.control.Label;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.StackPane;
+import javafx.scene.text.TextAlignment;
 import java.net.URI;
 import java.net.URL;
 import java.util.Collection;
@@ -28,17 +29,29 @@ public final class CoverView extends StackPane {
     private Image current;
 
     public CoverView() {
-        picture.setFitWidth(240);
-        picture.setFitHeight(340);
+        this(240, 340);
+    }
+
+    public CoverView(double width, double height) {
+        picture.setFitWidth(width);
+        picture.setFitHeight(height);
         picture.setPreserveRatio(true);
         fallback.setWrapText(true);
-        fallback.setMaxWidth(240);
+        fallback.setMaxWidth(width);
         fallback.setAlignment(Pos.CENTER);
+        fallback.setTextAlignment(TextAlignment.CENTER);
+        fallback.getStyleClass().add("cover-hint");
         setAlignment(Pos.CENTER);
-        setMinSize(260, 360);
-        setPrefSize(260, 360);
+        setMinSize(width + 20, height + 20);
+        setPrefSize(width + 20, height + 20);
+        setMaxSize(width + 20, height + 20);
         getChildren().addAll(picture, fallback);
         clear();
+    }
+
+    public void showHint(String message) {
+        cancelCurrent();
+        showFallback(message);
     }
 
     public void clear() {
@@ -122,7 +135,7 @@ public final class CoverView extends StackPane {
     private static Image cached(String location) {
         Image image = CACHE.get(location);
         if (image == null || image.isError()) {
-            image = new Image(location, true);
+            image = new Image(CoverDiskCache.shared().resolve(location), true);
             CACHE.put(location, image);
         }
         return image;

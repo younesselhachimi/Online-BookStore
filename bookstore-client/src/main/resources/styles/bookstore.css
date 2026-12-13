@@ -606,3 +606,81 @@
     -fx-font-size: 14px;
     -fx-text-fill: #2b2620;
 }
+
+.card.admin-panel {
+    -fx-padding: 18;
+    -fx-alignment: top-left;
+}
+
+.mode-badge {
+    -fx-background-color: #1d3a2f;
+    -fx-text-fill: #fffcf6;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-padding: 3 8 3 8;
+    -fx-background-radius: 10;
+}
+
+.admin-book-list {
+    -fx-background-color: transparent;
+    -fx-border-color: #e3d9c8;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 4;
+}
+
+.admin-book-list .list-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 8 10 8 10;
+    -fx-background-radius: 6;
+}
+
+.admin-book-list .list-cell:filled:hover {
+    -fx-background-color: #f4efe6;
+    -fx-cursor: hand;
+}
+
+.admin-book-list .list-cell:filled:selected {
+    -fx-background-color: #e8efe9;
+    -fx-border-color: transparent transparent transparent #1d3a2f;
+    -fx-border-width: 0 0 0 3;
+}
+
+.row-cover {
+    -fx-background-color: #2f5446;
+    -fx-background-radius: 3;
+    -fx-effect: dropshadow(gaussian, #2b1d0e40, 4, 0.1, 1, 2);
+}
+
+.row-cover-letter {
+    -fx-font-family: "Georgia", "Cambria", serif;
+    -fx-font-style: italic;
+    -fx-font-size: 18px;
+    -fx-text-fill: #d9b36a;
+}
+
+.row-title {
+    -fx-font-weight: bold;
+    -fx-text-fill: #1d3a2f;
+}
+
+.row-details {
+    -fx-text-fill: #6f675b;
+    -fx-font-size: 12px;
+}
+
+.row-price {
+    -fx-text-fill: #1d3a2f;
+    -fx-font-weight: bold;
+}
+
+.editor-actions {
+    -fx-border-color: #e3d9c8 transparent transparent transparent;
+    -fx-padding: 16 0 0 0;
+}
+
+.cover-hint {
+    -fx-text-fill: #6f675b;
+    -fx-font-size: 13px;
+    -fx-padding: 0 14 0 14;
+}

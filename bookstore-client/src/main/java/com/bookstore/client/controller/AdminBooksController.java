@@ -9,7 +9,10 @@ import com.bookstore.client.view.AdminBooksView;
 import com.bookstore.client.view.AdminLookupDialogs;
 import com.bookstore.client.api.GatewayClient.GatewayException;
 import com.bookstore.client.model.*;
+import javafx.animation.PauseTransition;
+import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
+import javafx.util.Duration;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
 import java.io.IOException;
@@ -23,7 +26,9 @@ public final class AdminBooksController {
     private final CatalogClient catalog;
     private final ClientSession session;
     private final AdminBooksView view = new AdminBooksView();
-    private final ComboBox<BookResponse> books = view.getBooks();
+    private final ListView<BookResponse> bookList = view.getBookList();
+    private final ObservableList<BookResponse> allBooks = view.getAllBooks();
+    private final PauseTransition coverPause = new PauseTransition(Duration.millis(500));
     private final ComboBox<AuthorResponse> authors = view.getAuthors();
     private final ComboBox<CategoryResponse> categories = view.getCategories();
     private final TextField title = view.getTitle();
@@ -38,6 +43,7 @@ public final class AdminBooksController {
     private final SessionTokens tokens;
     private final Runnable logout;
     private final long loginGeneration; // The login this screen was opened for.
+    private BookResponse editing;
     private boolean busy;
     private boolean active = true;
 
@@ -48,13 +54,12 @@ public final class AdminBooksController {
         this.logout = logout;
         this.loginGeneration = Objects.requireNonNull(session.snapshot(),
                 "Sign in before opening the admin screen").generation();
-        books.valueProperty().addListener((observable, previous, selected) -> {
-            view.setEditing(selected); // "New book" or "Edit book" mode, with one main action.
-            if (selected != null) fillForm(selected);
-            updateButtons();
+        bookList.getSelectionModel().selectedItemProperty().addListener((observable, previous, selected) -> {
+            if (selected != null && selected != editing) startEditing(selected);
         });
         view.getCancel().setOnAction(event -> clearForm());
-        view.getPreviewCover().setOnAction(event -> previewCover());
+        coverPause.setOnFinished(event -> previewCover());
+        cover.textProperty().addListener((observable, before, text) -> coverPause.playFromStart());
         cover.setOnAction(event -> previewCover());
         view.getAddAuthor().setOnAction(event -> addAuthor());
         view.getAddCategory().setOnAction(event -> addCategory());
@@ -77,23 +82,44 @@ public final class AdminBooksController {
     public void requestSignOut() { signOut.fire(); }
 
     private void previewCover() {
-        view.getCoverPreview().setReference(cover.getText());
+        String reference = cover.getText();
+        if (reference == null || reference.isBlank())
+            view.getCoverPreview().showHint(editing == null
+                    ? "Paste a cover link to preview it here."
+                    : "This book has no cover yet.");
+        else
+            view.getCoverPreview().setReference(reference);
+    }
+
+    private void startEditing(BookResponse book) {
+        editing = book;
+        view.setEditing(book);
+        fillForm(book);
+        status.setText("");
+        updateButtons();
+    }
+
+    private void showInList(BookResponse book) {
+        if (book == null) bookList.getSelectionModel().clearSelection();
+        else {
+            bookList.getSelectionModel().select(book);
+            bookList.scrollTo(book);
+        }
     }
 
     public void loadFormChoices() {
         if (busy || !active) return;
-        BookResponse selected = books.getValue();
-        long selectedId = selected == null ? 0 : selected.id();
+        long selectedId = editing == null ? 0 : editing.id();
         runRequest(() -> new FormChoices(catalog.listBooks(null), catalog.listAuthors(), catalog.listCategories()), choices -> {
-            books.getItems().setAll(choices.books());
+            allBooks.setAll(choices.books());
             authors.getItems().setAll(choices.authors());
             categories.getItems().setAll(choices.categories());
             BookResponse previous = choices.books().stream().filter(book -> book.id() == selectedId).findFirst().orElse(null);
             if (previous == null) clearForm();
-            else { books.setValue(previous); fillForm(previous); }
+            else { startEditing(previous); showInList(previous); }
             updateButtons();
             status.setText(choices.authors().isEmpty() || choices.categories().isEmpty()
-                    ? "Authors and categories must be available before a book can be saved." : "Book form loaded.");
+                    ? "Authors and categories must be available before a book can be saved." : "");
         }, "Loading books, authors and categories…", false);
     }
 
@@ -150,14 +176,17 @@ public final class AdminBooksController {
     }
 
     private void clearForm() {
-        books.setValue(null);
+        editing = null;
+        view.setEditing(null);
+        showInList(null);
         title.clear();
         price.clear();
         cover.clear();
-        view.getCoverPreview().clear();
+        coverPause.stop();
+        previewCover();
         authors.setValue(null);
         categories.setValue(null);
-        status.setText("Enter the new book information.");
+        status.setText("");
         updateButtons();
     }
 
@@ -169,7 +198,7 @@ public final class AdminBooksController {
             if (!session.isAdmin()) throw new IllegalArgumentException("An administrator session is required");
             AuthorResponse author = authors.getValue();
             CategoryResponse category = categories.getValue();
-            BookResponse selected = books.getValue();
+            BookResponse selected = this.editing;
             if (author == null || category == null) throw new IllegalArgumentException("Select an author and a category");
             if (editing && selected == null) throw new IllegalArgumentException("Select a book to edit");
             CentimePrice enteredPrice = new MadPriceAdapter(new BigDecimal(price.getText().strip()));
@@ -185,12 +214,11 @@ public final class AdminBooksController {
         runRequest(() -> tokens.call(loginGeneration, token -> editing
                 ? catalog.editBook(bookId, input, token)
                 : catalog.addBook(input, token)), saved -> {
-            books.getItems().removeIf(existing -> existing.id() == saved.id());
-            books.getItems().add(saved);
-            books.setValue(saved);
-            fillForm(saved);
-            updateButtons();
-            status.setText("Book " + saved.id() + " saved successfully.");
+            allBooks.removeIf(existing -> existing.id() == saved.id());
+            allBooks.add(saved);
+            startEditing(saved);
+            showInList(saved);
+            status.setText(editing ? "Changes saved." : "Book created.");
         }, "Saving book…", true);
     }
 
@@ -203,8 +231,8 @@ public final class AdminBooksController {
 
     private void updateButtons() {
         boolean choices = !authors.getItems().isEmpty() && !categories.getItems().isEmpty();
-        create.setDisable(busy || !choices || books.getValue() != null);
-        update.setDisable(busy || !choices || books.getValue() == null);
+        create.setDisable(busy || !choices || editing != null);
+        update.setDisable(busy || !choices || editing == null);
     }
 
     private <T> void runRequest(Callable<T> operation, Consumer<T> success, String loadingMessage, boolean writing) {
