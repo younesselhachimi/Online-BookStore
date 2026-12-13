@@ -72,16 +72,26 @@ public final class AuthController {
     }
 
     private void onLogout() {
-        String refreshToken = session.getRefreshToken();
+        ClientSession.Snapshot previous = session.snapshot();
+        if (previous == null) { // A rejected or uncertain refresh already ended the session.
+            finishLogout(session.generation(), "Your session expired. Please sign in again.");
+            return;
+        }
+        String refreshToken = previous.login().refreshToken();
+        // Invalidate locally first so no in-flight refresh can store new tokens.
+        if (!session.clearIf(previous.generation())) return;
+        long signedOutGeneration = session.generation();
         runInBackground(() -> {
             authApi.logout(refreshToken);
             return null;
-        }, unused -> finishLogout("Signed out."),
-                error -> finishLogout("Signed out locally. Server session revocation could not be confirmed."));
+        }, unused -> finishLogout(signedOutGeneration, "Signed out."),
+                error -> finishLogout(signedOutGeneration,
+                        "Signed out locally. Server session revocation could not be confirmed."));
     }
 
-    private void finishLogout(String message) {
-        session.clear();
+    private void finishLogout(long signedOutGeneration, String message) {
+        // An old logout must not clear or replace a newer login.
+        if (!session.isSignedOutAt(signedOutGeneration)) return;
         email.clear();
         showLogin(message);
     }
