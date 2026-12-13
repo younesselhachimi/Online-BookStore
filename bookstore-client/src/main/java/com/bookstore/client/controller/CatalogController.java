@@ -7,6 +7,7 @@ import com.bookstore.client.model.BookResponse;
 import com.bookstore.client.model.AuthorResponse;
 import com.bookstore.client.model.CategoryResponse;
 import com.bookstore.client.view.CoverView;
+import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.concurrent.Task;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
@@ -59,6 +60,10 @@ public final class CatalogController {
     }
 
     public Parent getView() { return view; }
+
+    public ReadOnlyObjectProperty<BookResponse> selectedBookProperty() {
+        return table.getSelectionModel().selectedItemProperty();
+    }
 
     public void loadCatalog() {
         if (busy || !active) return;

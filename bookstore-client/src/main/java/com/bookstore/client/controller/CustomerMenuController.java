@@ -1,0 +1,67 @@
+package com.bookstore.client.controller;
+
+import com.bookstore.client.api.CartClient;
+import com.bookstore.client.model.BookResponse;
+import com.bookstore.client.model.CartItemResponse;
+import com.bookstore.client.model.ClientSession;
+import com.bookstore.client.view.CustomerMenuView;
+
+import javafx.beans.binding.Bindings;
+import javafx.beans.value.ObservableObjectValue;
+import javafx.scene.Parent;
+
+public final class CustomerMenuController {
+    private final CartClient carts;
+    private final ClientSession session;
+    private final ObservableObjectValue<BookResponse> selectedBook;
+    private final CustomerMenuView view = new CustomerMenuView();
+    private final BackgroundRunner runner = new BackgroundRunner("bookstore-add-to-cart");
+
+    public CustomerMenuController(CartClient carts, ClientSession session, ObservableObjectValue<BookResponse> selectedBook,
+                                  Runnable openCart, Runnable openOrders) {
+        this.carts = carts;
+        this.session = session;
+        this.selectedBook = selectedBook;
+
+        view.getAddToCart().disableProperty().bind(runner.busyProperty()
+                .or(Bindings.isNull(selectedBook)));
+        view.getCart().disableProperty().bind(runner.busyProperty());
+        view.getOrders().disableProperty().bind(runner.busyProperty());
+        view.getAddToCart().setOnAction(event -> addSelectedBook());
+        view.getCart().setOnAction(event -> leave(openCart));
+        view.getOrders().setOnAction(event -> leave(openOrders));
+    }
+
+    public Parent getView() {
+        return view;
+    }
+
+    private void addSelectedBook() {
+        BookResponse book = selectedBook.getValue();
+        if (book == null)
+            return;
+        int quantity;
+        try {
+            view.getQuantity().commitValue();
+            quantity = view.getQuantity().getValue();
+        } catch (RuntimeException e) {
+            view.getStatus().setText("Enter a quantity between 1 and 99.");
+            return;
+        }
+        String token = session.getToken();
+        boolean started = runner.run(() -> carts.addToCart(book.id(), quantity, token), cart -> {
+            int inCart = cart.items().stream()
+                    .filter(item -> item.bookId() == book.id())
+                    .mapToInt(CartItemResponse::quantity)
+                    .sum();
+            view.getStatus().setText(book.title() + " added. You have " + inCart + " in your cart.");
+        }, error -> view.getStatus().setText(ErrorMessages.describe(error)));
+        if (started)
+            view.getStatus().setText("Adding " + book.title() + "…");
+    }
+
+    private void leave(Runnable destination) {
+        runner.close();
+        destination.run();
+    }
+}
