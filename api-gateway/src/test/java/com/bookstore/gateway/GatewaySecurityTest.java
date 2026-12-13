@@ -51,9 +51,12 @@ class GatewaySecurityTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"NONE,401", "BAD,401", "C,401", "B,403", "M,503", "F,503"})
-    void refusesMissingInvalidCustomerAndUnavailableAuthentication(String token, int status) throws Exception {
-        var response = request("POST", "/admin/books", token, "{\"title\":\"test\"}");
+    @CsvSource({"/admin/books,NONE,401", "/admin/books,BAD,401", "/admin/books,C,401",
+            "/admin/books,B,403", "/admin/books,M,503", "/admin/books,F,503",
+            "/admin/authors,NONE,401", "/admin/authors,C,401", "/admin/authors,B,403", "/admin/authors,F,503",
+            "/admin/categories,NONE,401", "/admin/categories,C,401", "/admin/categories,B,403", "/admin/categories,F,503"})
+    void refusesMissingInvalidCustomerAndUnavailableAuthentication(String path, String token, int status) throws Exception {
+        var response = request("POST", path, token, "{\"title\":\"test\"}");
         assertEquals(status, response.statusCode());
         var error = JsonParser.parseString(response.body()).getAsJsonObject();
         assertEquals(3, error.size());
@@ -61,7 +64,8 @@ class GatewaySecurityTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"POST,/admin/books,201", "PUT,/admin/books/42,200"})
+    @CsvSource({"POST,/admin/books,201", "PUT,/admin/books/42,200",
+            "POST,/admin/authors,201", "POST,/admin/categories,201"})
     void forwardsOnlyVerifiedIdentityAndPreservesWrites(String method, String path, int status) throws Exception {
         String body = "{ \"title\": \"Java illustr\u00e9\" }";
         var response = request(method, path + "?example=clean%20code", "A", body);
