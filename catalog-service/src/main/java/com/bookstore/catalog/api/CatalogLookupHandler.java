@@ -7,7 +7,6 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 public class CatalogLookupHandler implements HttpHandler {
@@ -39,11 +38,11 @@ public class CatalogLookupHandler implements HttpHandler {
             if (path.equals("/authors")) {
                 List<AuthorResponse> response = authors.listAuthors()
                         .stream().map(AuthorResponse::from).toList();
-                sendJson(exchange, 200, response);
+                CatalogResponses.sendJson(exchange, gson, 200, response);
             } else {
                 List<CategoryResponse> response = categories.listCategories()
                         .stream().map(CategoryResponse::from).toList();
-                sendJson(exchange, 200, response);
+                CatalogResponses.sendJson(exchange, gson, 200, response);
             }
         } catch (RuntimeException exception) {
             CatalogErrors.failure(exchange, gson, exception, "Could not read catalog selections");
@@ -52,10 +51,4 @@ public class CatalogLookupHandler implements HttpHandler {
         }
     }
 
-    private void sendJson(HttpExchange exchange, int status, Object response) throws IOException {
-        byte[] body = gson.toJson(response).getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
-        exchange.sendResponseHeaders(status, body.length);
-        exchange.getResponseBody().write(body);
-    }
 }
