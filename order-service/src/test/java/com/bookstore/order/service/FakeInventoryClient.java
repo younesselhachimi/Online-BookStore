@@ -8,8 +8,8 @@ import com.bookstore.order.client.ReservationStatus;
 import com.bookstore.order.exception.ServiceUnavailableException;
 import com.bookstore.order.model.OrderLine;
 
-class FakeInventoryClient implements InventoryClient {
-    ReservationStatus nextStatus = ReservationStatus.RESERVED;
+public class FakeInventoryClient implements InventoryClient {
+    public ReservationStatus nextStatus = ReservationStatus.RESERVED;
     boolean reserveDown = false;
     boolean confirmDown = false;
     boolean releaseDown = false;

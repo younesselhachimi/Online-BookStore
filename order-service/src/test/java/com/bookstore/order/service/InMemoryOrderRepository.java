@@ -10,7 +10,7 @@ import java.util.Optional;
 import com.bookstore.order.model.Order;
 import com.bookstore.order.repository.OrderRepository;
 
-class InMemoryOrderRepository implements OrderRepository {
+public class InMemoryOrderRepository implements OrderRepository {
     private final Map<Long, Order> orders = new LinkedHashMap<>();
     private long lastId = 0;
 

@@ -8,11 +8,11 @@ import com.bookstore.order.client.CatalogBook;
 import com.bookstore.order.client.CatalogClient;
 import com.bookstore.order.exception.ServiceUnavailableException;
 
-class FakeCatalogClient implements CatalogClient {
+public class FakeCatalogClient implements CatalogClient {
     private final Map<Long, CatalogBook> books = new HashMap<>();
-    boolean down = false;
+    public boolean down = false;
 
-    void addBook(long bookId, String title, long priceInCentimes) {
+    public void addBook(long bookId, String title, long priceInCentimes) {
         books.put(bookId, new CatalogBook(bookId, title, priceInCentimes));
     }
 

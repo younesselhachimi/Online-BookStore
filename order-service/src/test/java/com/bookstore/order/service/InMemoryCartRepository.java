@@ -8,7 +8,7 @@ import com.bookstore.order.model.Cart;
 import com.bookstore.order.model.CartItem;
 import com.bookstore.order.repository.CartRepository;
 
-class InMemoryCartRepository implements CartRepository {
+public class InMemoryCartRepository implements CartRepository {
     private final Map<Long, Cart> saved = new HashMap<>();
 
     @Override

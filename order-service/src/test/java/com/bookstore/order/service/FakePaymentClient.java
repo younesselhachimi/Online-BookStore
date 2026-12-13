@@ -4,7 +4,7 @@ import com.bookstore.order.client.PaymentClient;
 import com.bookstore.order.client.PaymentResult;
 import com.bookstore.order.exception.ServiceUnavailableException;
 
-class FakePaymentClient implements PaymentClient {
+public class FakePaymentClient implements PaymentClient {
     PaymentResult nextResult = PaymentResult.approved("PAY-1");
     boolean down = false;
     int calls = 0;
