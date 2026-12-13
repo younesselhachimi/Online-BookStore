@@ -1,5 +1,6 @@
 package com.bookstore.client.view;
 
+import javafx.beans.value.ChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
@@ -7,22 +8,35 @@ import javafx.scene.image.ImageView;
 import javafx.scene.layout.StackPane;
 import java.net.URI;
 import java.net.URL;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public final class CoverView extends StackPane {
+    private static final int CACHE_SIZE = 200;
+    private static final Map<String, Image> CACHE = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Image> eldest) {
+            return size() > CACHE_SIZE;
+        }
+    };
+
     private final ImageView picture = new ImageView();
     private final Label fallback = new Label();
+    private final ChangeListener<Number> onProgress = (observable, before, after) -> showCurrent();
+    private final ChangeListener<Boolean> onError = (observable, before, after) -> showCurrent();
     private Image current;
 
     public CoverView() {
-        picture.setFitWidth(150);
-        picture.setFitHeight(210);
+        picture.setFitWidth(240);
+        picture.setFitHeight(340);
         picture.setPreserveRatio(true);
         fallback.setWrapText(true);
-        fallback.setMaxWidth(150);
+        fallback.setMaxWidth(240);
         fallback.setAlignment(Pos.CENTER);
         setAlignment(Pos.CENTER);
-        setMinSize(170, 230);
-        setPrefSize(170, 230);
+        setMinSize(260, 360);
+        setPrefSize(260, 360);
         getChildren().addAll(picture, fallback);
         clear();
     }
@@ -45,10 +59,10 @@ public final class CoverView extends StackPane {
                 showFallback("No cover available.");
                 return;
             }
-            Image image = new Image(location, true);
+            Image image = cached(location);
             current = image;
-            image.progressProperty().addListener((observable, previous, progress) -> updateImage(image));
-            image.errorProperty().addListener((observable, previous, failed) -> updateImage(image));
+            image.progressProperty().addListener(onProgress);
+            image.errorProperty().addListener(onError);
             updateImage(image);
         } catch (IllegalArgumentException exception) {
             showFallback("Cover could not be loaded.");
@@ -83,9 +97,34 @@ public final class CoverView extends StackPane {
         }
     }
 
+    public static void preload(Collection<String> references) {
+        for (String reference : references) {
+            if (reference == null || reference.isBlank()) continue;
+            try {
+                String location = resolveLocation(reference.strip());
+                if (location != null) cached(location);
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+    }
+
+    private static Image cached(String location) {
+        Image image = CACHE.get(location);
+        if (image == null || image.isError()) {
+            image = new Image(location, true);
+            CACHE.put(location, image);
+        }
+        return image;
+    }
+
+    private void showCurrent() {
+        if (current != null) updateImage(current);
+    }
+
     private void cancelCurrent() {
         if (current != null) {
-            current.cancel();
+            current.progressProperty().removeListener(onProgress);
+            current.errorProperty().removeListener(onError);
             current = null;
         }
         picture.setImage(null);

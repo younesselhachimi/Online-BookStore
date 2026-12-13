@@ -32,6 +32,7 @@ public final class AdminStockView extends VBox {
         books.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         books.setPlaceholder(new Label("No books loaded."));
         onHand.setEditable(true);
+        save.getStyleClass().add("primary");
         selected.setStyle("-fx-font-weight: bold;");
         levels.setWrapText(true);
         status.setWrapText(true);
@@ -40,7 +41,7 @@ public final class AdminStockView extends VBox {
         HBox content = new HBox(16, books, editor);
         HBox.setHgrow(books, Priority.ALWAYS);
         VBox.setVgrow(content, Priority.ALWAYS);
-        getChildren().addAll(new Label("Stock"), content, new HBox(8, back, reload), status);
+        getChildren().addAll(Headings.title("Stock"), content, new HBox(8, back, reload), status);
         setPadding(new Insets(24));
     }
 

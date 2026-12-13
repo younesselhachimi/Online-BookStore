@@ -26,6 +26,8 @@ public final class AdminBooksView extends VBox {
 
     public AdminBooksView() {
         super(12);
+        create.getStyleClass().add("primary");
+        update.getStyleClass().add("primary");
         books.setPromptText("Select a book to edit");
         authors.setPromptText("Select an author");
         categories.setPromptText("Select a category");
@@ -46,7 +48,7 @@ public final class AdminBooksView extends VBox {
         form = new VBox(8, books, new HBox(8, newBook, reload), new Label("Title"), title,
                 new Label("Author"), new HBox(8, authors, addAuthor), new Label("Category"), new HBox(8, categories, addCategory),
                 new Label("Price (MAD)"), price, new Label("Cover reference"), cover, new HBox(8, create, update));
-        getChildren().addAll(new Label("Manage books"), form, signOut, status);
+        getChildren().addAll(Headings.title("Manage books"), form, signOut, status);
         setPadding(new Insets(24));
     }
 

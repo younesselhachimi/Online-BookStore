@@ -33,16 +33,16 @@ public final class CartView extends VBox {
                 Columns.text("Quantity", line -> Integer.toString(line.quantity())),
                 Columns.text("Line total", CartLine::formattedLineTotal)));
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-        table.setPlaceholder(new Label("Your cart is empty."));
         VBox.setVgrow(table, Priority.ALWAYS);
         quantity.setEditable(true);
+        table.setPlaceholder(new Label("Your cart is empty. Add books from the catalogue."));
         total.setStyle("-fx-font-weight: bold; -fx-font-size: 14px;");
         warning.setStyle("-fx-text-fill: #b00020;");
         warning.setWrapText(true);
         status.setWrapText(true);
         checkout.setDefaultButton(true);
-        getChildren().addAll(new Label("Your cart"), table,
-                new HBox(8, new Label("Quantity"), quantity, update, remove),
+        getChildren().addAll(Headings.title("Your cart"), table,
+                new HBox(8, new Label("Copies of the selected book"), quantity, update, remove),
                 total, warning, new HBox(8, back, reload, checkout), status);
         setPadding(new Insets(24));
     }

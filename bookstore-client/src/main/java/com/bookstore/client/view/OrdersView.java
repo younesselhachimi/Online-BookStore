@@ -35,7 +35,7 @@ public final class OrdersView extends VBox {
         table.setPlaceholder(new Label("No orders loaded."));
         VBox.setVgrow(table, Priority.ALWAYS);
         status.setWrapText(true);
-        getChildren().addAll(new Label(heading), table, new HBox(8, back, reload), status);
+        getChildren().addAll(Headings.title(heading), table, new HBox(8, back, reload), status);
         setPadding(new Insets(24));
     }
 

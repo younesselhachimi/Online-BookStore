@@ -17,6 +17,8 @@ public final class CustomerMenuView extends HBox {
     public CustomerMenuView() {
         super(8);
         quantity.setEditable(true);
+        addToCart.getStyleClass().add("primary");
+        getStyleClass().add("top-bar");
         quantity.setPrefWidth(80);
         setAlignment(Pos.CENTER_LEFT);
         getChildren().addAll(new Label("Quantity"), quantity, addToCart, cart, orders, status);

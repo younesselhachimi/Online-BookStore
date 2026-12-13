@@ -46,6 +46,7 @@ public final class CartController {
         BooleanBinding noSelection = view.getTable().getSelectionModel().selectedItemProperty().isNull();
         view.getTable().disableProperty().bind(runner.busyProperty());
         view.getUpdate().disableProperty().bind(runner.busyProperty().or(noSelection));
+        view.getQuantity().disableProperty().bind(runner.busyProperty().or(noSelection));
         view.getRemove().disableProperty().bind(runner.busyProperty().or(noSelection));
         view.getReload().disableProperty().bind(runner.busyProperty());
         view.getCheckout().disableProperty().bind(runner.busyProperty()

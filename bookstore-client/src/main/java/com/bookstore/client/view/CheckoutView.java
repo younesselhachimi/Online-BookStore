@@ -36,7 +36,7 @@ public final class CheckoutView extends VBox {
         outcomeTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 15px;");
         outcomeMessage.setWrapText(true);
         placeOrder.setDefaultButton(true);
-        getChildren().addAll(new Label("Checkout"), summary, total, note, placeOrder,
+        getChildren().addAll(Headings.title("Checkout"), summary, total, note, placeOrder,
                 outcomeTitle, outcomeMessage, new HBox(8, backToCart, history));
         setPadding(new Insets(24));
     }

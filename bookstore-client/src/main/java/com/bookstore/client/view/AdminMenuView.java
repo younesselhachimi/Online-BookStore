@@ -12,6 +12,7 @@ public final class AdminMenuView extends HBox {
     public AdminMenuView() {
         super(8);
         setAlignment(Pos.CENTER_LEFT);
+        getStyleClass().add("top-bar");
         getChildren().addAll(stock, orders);
         setPadding(new Insets(12, 24, 0, 24));
     }

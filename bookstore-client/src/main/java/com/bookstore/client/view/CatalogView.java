@@ -2,6 +2,7 @@ package com.bookstore.client.view;
 
 import com.bookstore.client.model.*;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.collections.ListChangeListener;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Function;
@@ -28,6 +29,8 @@ public final class CatalogView extends VBox {
         search.setPromptText("Search by book title");
         authors.setPromptText("All authors");
         categories.setPromptText("All categories");
+        authors.setConverter(NameOnly.of(AuthorResponse::name));
+        categories.setConverter(NameOnly.of(CategoryResponse::name));
         authors.setPrefWidth(300);
         categories.setPrefWidth(200);
         HBox.setHgrow(search, Priority.ALWAYS);
@@ -37,11 +40,13 @@ public final class CatalogView extends VBox {
                 column("Author", BookResponse::authorName), column("Category", BookResponse::categoryName), price));
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPlaceholder(new Label("No books loaded."));
+        table.getItems().addListener((ListChangeListener<BookResponse>) change ->
+                CoverView.preload(table.getItems().stream().map(BookResponse::coverReference).toList()));
         status.setWrapText(true);
         HBox content = new HBox(16, table, cover);
         HBox.setHgrow(table, Priority.ALWAYS);
         VBox.setVgrow(content, Priority.ALWAYS);
-        getChildren().addAll(new Label("Book catalog"), new HBox(8, search, searchButton, reload),
+        getChildren().addAll(Headings.title("Book catalog"), new HBox(8, search, searchButton, reload),
                 new HBox(8, authors, categories, clearFilters), content, new HBox(8, details, signOut), status);
         setPadding(new Insets(24));
     }
