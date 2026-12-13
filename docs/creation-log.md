@@ -998,6 +998,74 @@ The scenario passed twice in a row against the local stack, and it passes in CI.
 
 Both service workflows include `contracts/`, so a change to a contract file tests the consumer (Order) and the provider (Inventory). On the commit that added them, Order CI, Inventory CI, E2E purchase and the full build were all green.
 
+## Demo catalogue, admin accounts and client improvements
+
+The first manual run of the client showed test books named like "Dune a09cecab", categories starting with "E2E", IDs in the filters, no covers, and a window that changed size on every screen. Commit `5594282` fixes these.
+
+The odd books came from running `RegisterAndBuyBooksIT` against the local stack: the test creates its own books with a random suffix. The local databases were reset with `docker compose down --volumes`. The purchase test is best left to CI, or followed by another reset.
+
+### Demo catalogue
+
+| File | Content |
+| --- | --- |
+| `catalog-service/.../db/demo-data.sql` | 6 categories, 14 authors with birth dates and nationalities, and 14 well-known books, each with an Open Library cover link. |
+| `inventory-service/.../db/demo-stock.sql` | Stock for the 14 books; Harry Potter has 0 copies, to show the out-of-stock path. |
+| `compose.yaml` | Mounts both files as `02-…` init scripts after the schema. |
+
+The rows use fixed IDs with `OVERRIDING SYSTEM VALUE`, so Inventory's stock rows match Catalog's book IDs, then `setval` moves the ID sequences to 14 so new books continue from 15. Every ISBN was checked against Open Library's record of the title before use. Compose runs init scripts only when a database volume is created, so existing data is never overwritten.
+
+### Admin accounts
+
+No API creates an administrator. `scripts/make-admin.ps1 -Email <address>` promotes an account that is already registered:
+
+```sql
+UPDATE users SET role = 'ADMIN' WHERE lower(email) = lower(:'email');
+```
+
+The email is passed as a psql variable and inserted with `:'email'`, which quotes it safely. The script reports whether an account was found. The user signs out and in again, because the client reads the role at login.
+
+Passwords are stored only as PBKDF2 hashes and cannot be read back. A forgotten password on a local account is handled by deleting the user row, which removes its sessions through `ON DELETE CASCADE`, and registering again.
+
+### Client improvements
+
+| Problem | Change |
+| --- | --- |
+| IDs and birth dates in the customer filters | `NameOnly` converter on the author and category filters. The admin forms still show IDs to tell same-named authors apart. |
+| Unclear quantity in the cart | The control is labelled "Copies of the selected book" and is disabled until a line is selected. |
+| Dated look | One stylesheet, `styles/bookstore.css`, with no extra library: light background, rounded white tables, indigo primary buttons, larger headings from `Headings.title`, and a white top bar. |
+| Window size changing on every screen | `Navigator` sets 1200×780 once (minimum 960×640) and no longer resizes, so a maximised or full-screen window stays that way. The login form is centred as a card. |
+| Small covers | `CoverView` shows covers up to 240×340. |
+| Slow covers | `CoverView` keeps up to 200 loaded covers in memory, and `CatalogView` preloads the covers of the listed books in the background. |
+
+## Deployment and releases
+
+### Deployment
+
+Youness added image publishing and deployment:
+
+| Commit | Change |
+| --- | --- |
+| `29e5c47` | Every push to `main` builds the five service images and pushes them to GitHub Container Registry, tagged with the commit ID. |
+| `ca0a904`, `0214aa6` | `deploy.yml` deploys a commit of `main` only after the full build and the E2E purchase succeeded for it. Over SSH, `scripts/deploy.sh` runs `docker compose pull` and `up -d` with `compose.deploy.yaml`, checks every service's health and the Gateway, and rolls back to the previous version if one fails. |
+
+There is no demo machine, so the SSH step failed on every push. Commit `3b74d67` adds a check: when the deployment secrets are missing, the run records "deployment skipped" and ends green after confirming that CI, E2E and all five images are in place. Adding the four secrets turns the real deployment on without other changes.
+
+### Releases
+
+Commits `89751a7` and `0737836` cover the two release requirements of the brief.
+
+| Part | Change |
+| --- | --- |
+| Versioned images | The publish job also runs for tags like `v1.0.0` and pushes each image with the version tag as well as the commit ID. |
+| `release.yml` | On a version tag, three jobs build JavaFX installers with `jpackage` (Windows `.msi`, macOS `.dmg`, Linux `.deb`), one job generates the Compose file, and a last job publishes the GitHub Release with all of them and instructions. |
+| `Launcher` | A small main class that starts `BookstoreApplication`; JavaFX does not start when the class run by the installer extends `Application` itself. |
+| Client `pom.xml` | Copies the client's libraries for the installer during `package`. |
+| `scripts/release_compose.py` | Turns `compose.yaml` into a self-contained `docker-compose.yml`: GHCR images of the release instead of builds, only the Gateway published, and every SQL init file embedded as a Compose `config`, with `$` escaped as `$$`. |
+
+Before the first tag, the packaged client was built locally and opened, and the generated Compose file was run alone as a separate stack: all services became healthy, the 14 demo books were served and registration worked.
+
+The first `v1.0.0` run built the `.deb`, the `.dmg` and the Compose file, but installing WiX with Chocolatey failed on the Windows runner, so nothing was published. The workflow now downloads WiX 3.14.1's official binaries archive. The second run published the release with the three installers, `docker-compose.yml` and the environment template, and all five images exist on GHCR as `v1.0.0`. GitHub does not allow asset names starting with a dot, so `.env.example` appears as `default.env.example`.
+
 ## Inventory and Order: design patterns and SOLID
 
 ### Design patterns and techniques
@@ -1041,7 +1109,10 @@ Both service workflows include `contracts/`, so a change to a contract file test
 | Gateway routes for cart, orders, admin orders and admin stock | Youness | Done. `/internal/...` stays private. |
 | JavaFX cart, checkout, order history, admin stock and orders | Adam | Done. Not yet tried by hand against the running stack. |
 | Order and Inventory in Docker Compose, purchase E2E test, Order/Inventory/E2E workflows | Adam | Done. Nine services healthy; the purchase scenario passes locally and in CI. |
-| Deployment with rollback, releases with client installers, UML diagrams, SOLID review | Team | Next. |
+| Demo catalogue with covers and stock, admin promote script, client style and usability | Adam | Done. |
+| Image publishing, SSH deployment with health check and rollback | Youness | Implemented; skipped while no demo machine is configured. |
+| Version-tagged images and GitHub Release with installers | Adam | Done. `v1.0.0` published. |
+| UML diagrams, SOLID review, README, catalogue cover grid | Team | Next. |
 | Auth models, PBKDF2, registration/login, PostgreSQL, HTTP and refresh/logout | Youness | Implemented and tested: 64 unit cases and 32 integration cases. |
 | Gateway/Auth/Catalog E2E | Youness | Six real-service cases passing against isolated PostgreSQL containers. |
 | JavaFX login, catalogue, covers, admin books, authors and categories, automatic token renewal | Youness | Done. |
