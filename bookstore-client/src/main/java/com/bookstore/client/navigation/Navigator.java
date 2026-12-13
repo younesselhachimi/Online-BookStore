@@ -1,6 +1,7 @@
 package com.bookstore.client.navigation;
 
 import com.bookstore.client.api.CatalogClient;
+import com.bookstore.client.api.SessionTokens;
 import com.bookstore.client.controller.CatalogController;
 import com.bookstore.client.controller.AdminBooksController;
 import com.bookstore.client.model.ClientSession;
@@ -13,11 +14,13 @@ public final class Navigator {
     private final Stage stage;
     private final CatalogClient catalog;
     private final ClientSession session;
+    private final SessionTokens tokens;
 
-    public Navigator(Stage stage, CatalogClient catalog, ClientSession session) {
+    public Navigator(Stage stage, CatalogClient catalog, ClientSession session, SessionTokens tokens) {
         this.stage = stage;
         this.catalog = catalog;
         this.session = session;
+        this.tokens = tokens;
     }
     public void showLogin(Parent view) { show(view); }
 
@@ -30,7 +33,7 @@ public final class Navigator {
     }
 
     public void showAdminHome(Runnable logout) {
-        AdminBooksController controller = new AdminBooksController(catalog, session, logout);
+        AdminBooksController controller = new AdminBooksController(catalog, session, tokens, logout);
         show(controller.getView());
         stage.setWidth(780);
         stage.setHeight(680);
