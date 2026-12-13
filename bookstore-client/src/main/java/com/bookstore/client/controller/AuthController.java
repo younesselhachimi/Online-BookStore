@@ -71,10 +71,8 @@ public final class AuthController {
         }, "Creating account…");
     }
 
-    private void onLogout(Button signOut, Label logoutStatus) {
+    private void onLogout() {
         String refreshToken = session.getRefreshToken();
-        signOut.setDisable(true);
-        logoutStatus.setText("Signing out…");
         runInBackground(() -> {
             authApi.logout(refreshToken);
             return null;

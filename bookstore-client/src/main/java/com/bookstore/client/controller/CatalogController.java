@@ -1,80 +1,122 @@
 package com.bookstore.client.controller;
 
-import com.bookstore.client.api.CatalogApi;
+import com.bookstore.client.api.CatalogClient;
+import com.bookstore.client.view.CatalogView;
 import com.bookstore.client.api.GatewayClient.GatewayException;
 import com.bookstore.client.model.BookResponse;
-import javafx.beans.property.ReadOnlyStringWrapper;
+import com.bookstore.client.model.AuthorResponse;
+import com.bookstore.client.model.CategoryResponse;
+import com.bookstore.client.view.CoverView;
 import javafx.concurrent.Task;
-import javafx.geometry.Insets;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.VBox;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.Callable;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 public final class CatalogController {
-    private final CatalogApi catalog;
-    private final TextField search = new TextField();
-    private final Button searchButton = new Button("Search");
-    private final Button reload = new Button("Reload");
-    private final Button details = new Button("View details");
-    private final Button signOut = new Button("Sign out");
-    private final Label status = new Label();
-    private final TableView<BookResponse> table = new TableView<>();
-    private final VBox view;
+    private final CatalogClient catalog;
+    private final CatalogView view = new CatalogView();
+    private final TextField search = view.getSearch();
+    private final ComboBox<AuthorResponse> authors = view.getAuthors();
+    private final ComboBox<CategoryResponse> categories = view.getCategories();
+    private final Button clearFilters = view.getClearFilters();
+    private final CoverView cover = view.getCover();
+    private final Button searchButton = view.getSearchButton();
+    private final Button reload = view.getReload();
+    private final Button details = view.getDetails();
+    private final Button signOut = view.getSignOut();
+    private final Label status = view.getStatus();
+    private final TableView<BookResponse> table = view.getTable();
     private boolean busy;
     private boolean active = true;
+    private boolean updatingFilters;
 
-    public CatalogController(CatalogApi catalog, BiConsumer<Button, Label> logout) {
+    public CatalogController(CatalogClient catalog, Runnable logout) {
         this.catalog = catalog;
-        search.setPromptText("Search by book title");
-        HBox.setHgrow(search, Priority.ALWAYS);
-        TableColumn<BookResponse, String> price = column("Price (MAD)", BookResponse::formattedPrice);
-        price.setComparator((first, second) -> new BigDecimal(first).compareTo(new BigDecimal(second)));
-        table.getColumns().setAll(List.of(column("Title", BookResponse::title),
-                column("Author", BookResponse::authorName), column("Category", BookResponse::categoryName), price));
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-        table.setPlaceholder(new Label("No books loaded."));
-        VBox.setVgrow(table, Priority.ALWAYS);
         table.getSelectionModel().selectedItemProperty()
-                .addListener((observable, previous, selected) -> updateDetailsButton());
+                .addListener((observable, previous, selected) -> {
+                    updateDetailsButton();
+                    if (selected == null) cover.clear();
+                    else cover.setReference(selected.coverReference());
+                });
         searchButton.setOnAction(event -> loadBooks());
         search.setOnAction(event -> loadBooks());
-        reload.setOnAction(event -> loadBooks());
+        authors.setOnAction(event -> onFilterChanged());
+        categories.setOnAction(event -> onFilterChanged());
+        clearFilters.setOnAction(event -> resetFilters());
+        reload.setOnAction(event -> loadCatalog());
         details.setOnAction(event -> showSelectedBook());
         signOut.setOnAction(event -> {
             active = false; // Ignore late catalog responses after leaving this screen.
-            logout.accept(signOut, status);
+            cover.clear();
+            signOut.setDisable(true);
+            status.setText("Signing out...");
+            logout.run();
         });
-        status.setWrapText(true);
-        view = new VBox(12, new Label("Book catalog"), new HBox(8, search, searchButton, reload),
-                table, new HBox(8, details, signOut), status);
-        view.setPadding(new Insets(24));
         updateDetailsButton();
     }
 
     public Parent getView() { return view; }
 
+    public void loadCatalog() {
+        if (busy || !active) return;
+        Long previousAuthor = selectedAuthorId();
+        Long previousCategory = selectedCategoryId();
+        runRequest(() -> new FilterChoices(catalog.listAuthors(), catalog.listCategories()), choices -> {
+            updatingFilters = true;
+            try {
+                authors.getItems().setAll(choices.authors());
+                categories.getItems().setAll(choices.categories());
+                authors.setValue(choices.authors().stream()
+                        .filter(author -> previousAuthor != null && author.id() == previousAuthor).findFirst().orElse(null));
+                categories.setValue(choices.categories().stream()
+                        .filter(category -> previousCategory != null && category.id() == previousCategory).findFirst().orElse(null));
+            } finally { updatingFilters = false; }
+            loadBooks();
+        }, "Loading filter choices…");
+    }
+
     public void loadBooks() {
         if (busy || !active) return;
         String title = search.getText(); // Capture controls on the JavaFX application thread.
+        Long authorId = selectedAuthorId();
+        Long categoryId = selectedCategoryId();
         table.getItems().clear();
+        cover.clear();
         table.setPlaceholder(new Label("Loading books…"));
-        runRequest(() -> catalog.listBooks(title), books -> {
+        runRequest(() -> catalog.listBooks(title, authorId, categoryId), books -> {
             table.getItems().setAll(books);
             if (books.isEmpty()) {
-                String message = title.isBlank() ? "The catalog has no books yet." : "No books match this title.";
+                boolean filtered = !title.isBlank() || authorId != null || categoryId != null;
+                String message = filtered ? "No books match these filters." : "The catalog has no books yet.";
                 table.setPlaceholder(new Label(message));
                 status.setText(message);
             } else status.setText(books.size() + " book(s) found.");
         }, "Loading books…");
+    }
+
+    private void onFilterChanged() {
+        if (!updatingFilters) loadBooks();
+    }
+
+    private void resetFilters() {
+        updatingFilters = true;
+        try {
+            search.clear();
+            authors.setValue(null);
+            categories.setValue(null);
+        } finally { updatingFilters = false; }
+        loadBooks();
+    }
+
+    private Long selectedAuthorId() {
+        return authors.getValue() == null ? null : authors.getValue().id();
+    }
+
+    private Long selectedCategoryId() {
+        return categories.getValue() == null ? null : categories.getValue().id();
     }
 
     private void showSelectedBook() {
@@ -83,23 +125,18 @@ public final class CatalogController {
         long id = selected.id(); // Titles may be duplicated; fetch the selected ID.
         runRequest(() -> catalog.getBook(id), book -> {
             status.setText("");
+            cover.setReference(book.coverReference());
             Alert dialog = new Alert(Alert.AlertType.INFORMATION);
             dialog.initOwner(view.getScene().getWindow());
             dialog.setTitle("Book details");
             dialog.setHeaderText(book.title());
-            String cover = book.coverReference() == null || book.coverReference().isBlank()
+            String coverAvailability = book.coverReference() == null || book.coverReference().isBlank()
                     ? "Not available" : "Available";
             dialog.setContentText("Book ID: " + book.id() + "\nAuthor: " + book.authorName()
                     + "\nCategory: " + book.categoryName() + "\nPrice: " + book.formattedPrice()
-                    + " MAD\nCover: " + cover);
+                    + " MAD\nCover: " + coverAvailability);
             dialog.showAndWait();
         }, "Loading book details…");
-    }
-
-    private TableColumn<BookResponse, String> column(String heading, Function<BookResponse, String> value) {
-        TableColumn<BookResponse, String> column = new TableColumn<>(heading);
-        column.setCellValueFactory(cell -> new ReadOnlyStringWrapper(value.apply(cell.getValue())));
-        return column;
     }
 
     private <T> void runRequest(Callable<T> operation, Consumer<T> success, String loadingMessage) {
@@ -128,6 +165,9 @@ public final class CatalogController {
         busy = value;
         search.setDisable(value);
         searchButton.setDisable(value);
+        authors.setDisable(value);
+        categories.setDisable(value);
+        clearFilters.setDisable(value);
         reload.setDisable(value);
         table.setDisable(value);
         updateDetailsButton();
@@ -149,4 +189,6 @@ public final class CatalogController {
         if (error instanceof IOException) return "Could not load the catalog. Check the connection and try again.";
         return "Could not complete the request.";
     }
+
+    private record FilterChoices(List<AuthorResponse> authors, List<CategoryResponse> categories) { }
 }
