@@ -8,18 +8,30 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 
-public final class CatalogApi {
+public final class CatalogApi implements CatalogClient {
     private final GatewayClient gateway;
 
     public CatalogApi(GatewayClient gateway) { this.gateway = gateway; }
 
     public List<BookResponse> listBooks(String title) throws IOException, InterruptedException {
-        String path = "/books";
+        return listBooks(title, null, null);
+    }
+
+    public List<BookResponse> listBooks(String title, Long authorId, Long categoryId)
+            throws IOException, InterruptedException {
+        if (authorId != null && authorId <= 0) throw new IllegalArgumentException("Author ID must be positive");
+        if (categoryId != null && categoryId <= 0) throw new IllegalArgumentException("Category ID must be positive");
+        List<String> parameters = new ArrayList<>();
         if (title != null && !title.isBlank()) {
-            path += "?title=" + URLEncoder.encode(title.strip(), StandardCharsets.UTF_8);
+            parameters.add("title=" + URLEncoder.encode(title.strip(), StandardCharsets.UTF_8));
         }
+        if (authorId != null) parameters.add("authorId=" + authorId);
+        if (categoryId != null) parameters.add("categoryId=" + categoryId);
+        String path = "/books";
+        if (!parameters.isEmpty()) path += "?" + String.join("&", parameters);
         return readList(path, BookResponse[].class);
     }
 
