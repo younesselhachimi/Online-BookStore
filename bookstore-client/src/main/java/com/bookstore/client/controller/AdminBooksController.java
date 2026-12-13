@@ -49,9 +49,13 @@ public final class AdminBooksController {
         this.loginGeneration = Objects.requireNonNull(session.snapshot(),
                 "Sign in before opening the admin screen").generation();
         books.valueProperty().addListener((observable, previous, selected) -> {
+            view.setEditing(selected); // "New book" or "Edit book" mode, with one main action.
             if (selected != null) fillForm(selected);
             updateButtons();
         });
+        view.getCancel().setOnAction(event -> clearForm());
+        view.getPreviewCover().setOnAction(event -> previewCover());
+        cover.setOnAction(event -> previewCover());
         view.getAddAuthor().setOnAction(event -> addAuthor());
         view.getAddCategory().setOnAction(event -> addCategory());
         newBook.setOnAction(event -> clearForm());
@@ -68,6 +72,13 @@ public final class AdminBooksController {
     }
 
     public Parent getView() { return view; }
+
+    /** Signs out like the screen's own sign-out, which waits while a save may still be committing. */
+    public void requestSignOut() { signOut.fire(); }
+
+    private void previewCover() {
+        view.getCoverPreview().setReference(cover.getText());
+    }
 
     public void loadFormChoices() {
         if (busy || !active) return;
@@ -133,6 +144,7 @@ public final class AdminBooksController {
         title.setText(book.title());
         price.setText(book.formattedPrice());
         cover.setText(book.coverReference() == null ? "" : book.coverReference());
+        previewCover();
         authors.setValue(authors.getItems().stream().filter(author -> author.id() == book.authorId()).findFirst().orElse(null));
         categories.setValue(categories.getItems().stream().filter(category -> category.id() == book.categoryId()).findFirst().orElse(null));
     }
@@ -142,6 +154,7 @@ public final class AdminBooksController {
         title.clear();
         price.clear();
         cover.clear();
+        view.getCoverPreview().clear();
         authors.setValue(null);
         categories.setValue(null);
         status.setText("Enter the new book information.");
