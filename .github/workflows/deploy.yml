@@ -97,6 +97,24 @@ jobs:
           done
           docker logout ghcr.io
 
+      - name: Check that a demo machine is configured
+        if: env.SKIP != 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          missing=""
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::No demo machine is configured (missing secrets:$missing). The images are verified and published; deployment is skipped."
+            echo "Deployment skipped: no demo machine is configured (missing secrets:$missing)." >> "$GITHUB_STEP_SUMMARY"
+            echo "SKIP=true" >> "$GITHUB_ENV"
+          fi
+
       - name: Check out the deployment script of this commit
         if: env.SKIP != 'true'
         uses: actions/checkout@v7
