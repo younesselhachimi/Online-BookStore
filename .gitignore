@@ -6,3 +6,4 @@
 *.iml
 .DS_Store
 docs/**/*.pdf
+!docs/Online-Bookstore-Report.pdf
