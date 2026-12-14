@@ -476,5 +476,5 @@ The first `v1.0.0` run failed only on Windows, because WiX could not be installe
 | Image publishing, SSH deployment with rollback | Youness | Implemented; skipped until a demo machine exists |
 | Versioned images and GitHub Release with installers | Adam | Done, `v1.0.0` published |
 | SOLID and patterns review, README, documentation | Adam | Done |
-| UML diagrams | Adam | Next |
-| Catalogue cover grid | Team | Next |
+| UML diagrams: use cases and class diagrams | Adam | Done, in `docs/uml/` |
+| Catalogue cover grid | Youness | Done |

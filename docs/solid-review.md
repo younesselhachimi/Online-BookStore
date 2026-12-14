@@ -30,9 +30,14 @@ Techniques used alongside them: a composition root per application, the order ID
 
 | Problem | Where | Principle | Proposed fix |
 | --- | --- | --- | --- |
-| `PaymentHandler` repeats JSON reading, correlation IDs and error responses that `JsonHandler` already provides | `order-service` API | DRY, Single Responsibility | Make `PaymentHandler` extend `JsonHandler`; its 12 tests protect the change. |
 | `CatalogController` and `AdminBooksController` each keep their own background-request code, while `BackgroundRunner` does the same | JavaFX client | DRY | Use `BackgroundRunner` in both controllers. |
 | `CatalogRepositoryFactory` has a single implementation | Catalog | YAGNI | Keep it only if a second storage family is planned; otherwise create the repositories in `CatalogApplication`. |
 | `TokenService` has a second constructor that guesses the refresh repository with `instanceof`, and `issueToken` is used only by tests | Auth | Single Responsibility, KISS | Keep one explicit constructor and test through the session operations used in production. |
-| The client recognises stock and payment failures from the text of `failureReason` | Order and client | Open/Closed, coupling | Add a `failureCode` to `OrderResponse` and use it in `CheckoutOutcome`. |
 | `AuthorResponse` and `CategoryResponse` build display labels in `toString()` | JavaFX client | Single Responsibility | Move the admin labels into the views with converters, as done for the customer filters. |
+
+## Fixed after the review
+
+| Problem | Fix |
+| --- | --- |
+| `PaymentHandler` repeated JSON reading, correlation IDs and error responses | It now extends `JsonHandler`, like every other Order handler. |
+| The client recognised stock and payment failures from the text of `failureReason` | Orders now carry a `FailureCode` (`OUT_OF_STOCK`, `PAYMENT_REFUSED`), and `CheckoutOutcome` uses it. |
